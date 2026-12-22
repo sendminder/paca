@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-현재는 `.paca` 파일의 문법과 괄호 사용을 검사할 수 있습니다. 타입 검사, 네이티브 컴파일, 서버 실행은 개발 예정입니다.
+Rust로 만든 `paca check`는 [첫 예제](examples/hello.paca)의 문법과 출력 인자를 검사합니다. 더 넓은 문법 초안은 Python 도구로 검증할 수 있습니다. 네이티브 빌드와 서버 실행은 아직 준비 중입니다.
 
 ```paca
 func main() {
@@ -25,6 +25,18 @@ python3 tools/check_syntax.py --style examples/*.paca
 ```
 
 성공하면 출력 없이 종료 코드 `0`을 반환합니다. `--style`을 빼면 문법만 검사합니다.
+
+## 컴파일러 개발판
+
+[rust-toolchain.toml](rust-toolchain.toml)에 지정한 Rust 도구를 설치하면 별도 크레이트 없이 검사기를 빌드할 수 있습니다. 저장소 루트에서 실행합니다.
+
+```sh
+cargo build --frozen
+./target/debug/paca check examples/hello.paca
+cargo test --frozen
+```
+
+`check`는 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
 
 ## Paca 코드 읽기
 
@@ -87,8 +99,8 @@ python3 -B -m unittest discover -s tests
 
 | 단계 | 목표와 관련 문서 |
 |---|---|
-| 현재 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
-| 다음 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
+| 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
+| 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
 | M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
 | M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
 | M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
