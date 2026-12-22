@@ -1,6 +1,6 @@
 # Paca 문법 요약
 
-**초안 0.2** · [기계 판독용 문법](paca.ebnf) · [전체 설계](../DEVELOPMENT_PLAN.md#4-언어-규칙) · [예제 모음](../examples)
+**초안 0.2** · [기계 판독용 문법](paca.ebnf) · [전체 설계](../docs/DEVELOPMENT_PLAN.md#4-언어-규칙) · [예제 모음](../examples)
 
 ## 함수 하나를 쓰는 순서
 

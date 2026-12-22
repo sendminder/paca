@@ -10,6 +10,10 @@ from pathlib import Path
 from tools.check_syntax import ROOT, SyntaxIssue, check, expand_ebnf, predictive_table, tokens
 
 
+PLAN = ROOT / "docs/DEVELOPMENT_PLAN.md"
+DOCUMENTS = (ROOT / "README.md", ROOT / "syntax/README.md", PLAN)
+
+
 def function(statement):
     return ("func sample() {\n    " + statement + "\n}\n").encode()
 
@@ -31,17 +35,25 @@ class SyntaxTests(unittest.TestCase):
                 check(path.read_bytes(), style=True)
 
     def test_documentation(self):
-        documents = ["README.md", "syntax/README.md", "DEVELOPMENT_PLAN.md"]
-        for filename in documents:
-            text = (ROOT / filename).read_text(encoding="utf-8")
+        for filename in DOCUMENTS:
+            text = filename.read_text(encoding="utf-8")
             blocks = re.findall(r"^```paca\n(.*?)^```", text, re.S | re.M)
             self.assertTrue(blocks, filename)
             for index, block in enumerate(blocks):
                 with self.subTest(document=filename, index=index):
                     check(block.encode(), style=True)
 
+    def test_documentation_links(self):
+        for document in DOCUMENTS:
+            text = document.read_text(encoding="utf-8")
+            for link in re.findall(r"\]\(([^)]+)\)", text):
+                if link.startswith(("https://", "http://", "#")):
+                    continue
+                with self.subTest(document=document.name, link=link):
+                    self.assertTrue((document.parent / link.split("#")[0]).exists())
+
     def test_manual_matches_examples_and_diagnostic(self):
-        manual = (ROOT / "DEVELOPMENT_PLAN.md").read_text(encoding="utf-8")
+        manual = PLAN.read_text(encoding="utf-8")
         for name in ["hello", "catalog"]:
             self.assertIn((ROOT / f"examples/{name}.paca").read_text(encoding="utf-8"), manual)
         order = (ROOT / "examples/order.paca").read_text(encoding="utf-8")

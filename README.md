@@ -2,9 +2,11 @@
 
 A simple, fast language for AI.
 
-사람이 읽고 AI가 작성하기 쉬운 네이티브 웹 서비스 언어를 설계하고 있습니다. 목표는 앱에 외부 패키지를 추가하지 않고 REST와 gRPC 서비스를 하나의 실행 파일로 배포하는 것입니다.
+Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래밍 언어입니다. 하나의 함수로 REST와 gRPC 요청을 처리하고, 앱에 외부 패키지를 추가하지 않고도 네이티브 실행 파일 하나로 배포하는 것이 목표입니다.
 
-**문법 초안 0.2** · [문법 요약](syntax/README.md) · [통합 개발 문서](DEVELOPMENT_PLAN.md)
+**문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
+
+현재는 `.paca` 파일의 문법과 괄호 사용을 검사할 수 있습니다. 타입 검사, 네이티브 컴파일, 서버 실행은 개발 예정입니다.
 
 ```paca
 func main() {
@@ -12,9 +14,23 @@ func main() {
 }
 ```
 
-## 코드를 읽는 법
+## 빠른 시작
 
-[주문 예제](examples/order.paca)의 한 함수입니다. 수량 검사가 실패하면 그 오류를 전달합니다. 재고가 부족하면 함수가 직접 실패하고, 두 검사를 통과하면 주문을 돌려줍니다.
+Git과 Python 3가 있으면 예제를 검사할 수 있습니다. [검사기](tools/check_syntax.py)는 Python 표준 라이브러리만 사용합니다.
+
+```sh
+git clone https://github.com/sendminder/paca.git
+cd paca
+python3 tools/check_syntax.py --style examples/*.paca
+```
+
+성공하면 출력 없이 종료 코드 `0`을 반환합니다. `--style`을 빼면 문법만 검사합니다.
+
+## Paca 코드 읽기
+
+### 실패가 발생하는 위치
+
+[주문 예제](examples/order.paca)에서 `fails`는 함수가 반환할 수 있는 오류 타입을 표시합니다. `try`는 수량 검사에서 발생한 오류를 호출자에게 전달하고, `fail`은 이 함수에서 재고 부족을 알립니다.
 
 ```paca
 func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
@@ -26,17 +42,55 @@ func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
 }
 ```
 
-- `fails`는 가능한 오류 타입을, `try`는 오류를 전달하는 호출을, `fail`은 실패로 끝나는 지점을 표시합니다.
-- 함수는 `name(…)`, 조건은 `if (…)`, 경우를 나누는 코드는 `match (…)`로 씁니다. [여러 조건이 섞인 예제](examples/checkout.paca)에서는 괄호로 판단 순서를 드러냅니다.
-- [상품 조회 서비스](examples/catalog.paca)는 `service` 안에서 HTTP 경로와 gRPC 호출을 같은 함수에 연결합니다.
+### 조건을 묶는 괄호
 
-## 지금 확인할 수 있는 것
+[결제 예제](examples/checkout.paca)에서는 항상 재고가 있어야 합니다. 방문 수령을 선택하면 배송 주소가 없어도 됩니다. 같은 식에 `and`와 `or`를 섞을 때는 괄호로 묶음을 지정합니다.
 
-Python 3 표준 라이브러리만 사용하는 [문법 검사기](tools/check_syntax.py)로 예제를 확인할 수 있습니다. `--style`을 붙이면 불필요한 소괄호도 찾습니다. Paca 프로그램을 빌드하거나 실행하는 기능은 아직 구현 전입니다.
+```paca
+func canCheckout(inStock: bool, pickup: bool, hasAddress: bool) -> bool {
+    return inStock and (pickup or hasAddress)
+}
+```
+
+### 한 함수에 REST와 gRPC 연결하기
+
+[상품 조회 예제](examples/catalog.paca)의 서비스 선언입니다. 두 요청은 `getItem`을 호출합니다. 상품이 없으면 같은 `Missing` 오류를 HTTP에서는 `404`로, gRPC에서는 `NOT_FOUND`로 변환하도록 선언합니다.
+
+```paca
+service Catalog {
+    http GET "/v1/items/{id}" calls getItem
+    grpc GetItem calls getItem
+
+    on ItemError.InvalidId http 400 grpc INVALID_ARGUMENT
+    on ItemError.Missing http 404 grpc NOT_FOUND
+}
+```
+
+## 오류 확인과 자동화
+
+예를 들어 `demo.paca` 첫 줄에 `func main() { if true { print("OK") } }`를 쓰면 검사기가 빠진 괄호의 위치를 알려 줍니다.
+
+```text
+demo.paca:1:18 E0101 if 뒤의 조건을 소괄호로 감싸세요.
+```
+
+`if (true)`로 고치면 문법 검사를 통과합니다. 에디터나 AI 도구에서는 `--format json`으로 파일별 첫 진단을 표준 오류에서 읽을 수 있습니다. `line`과 `column`은 1부터 시작하고, `start`와 `end`는 0부터 세는 UTF-8 바이트 범위입니다. 끝 위치는 포함하지 않습니다.
 
 ```sh
-python3 tools/check_syntax.py --style examples/*.paca
+python3 tools/check_syntax.py --format json examples/catalog.paca
 python3 -B -m unittest discover -s tests
 ```
 
-[첫 컴파일러](DEVELOPMENT_PLAN.md#3-첫-컴파일러) · [언어 규칙](DEVELOPMENT_PLAN.md#4-언어-규칙) · [REST와 gRPC](DEVELOPMENT_PLAN.md#7-rest와-grpc) · [검증 계획](DEVELOPMENT_PLAN.md#9-검증과-벤치마크) · [개발 순서](DEVELOPMENT_PLAN.md#10-개발-순서)
+검사 실패는 종료 코드 `1`, 파일이나 명령 인자 오류는 `2`입니다. 테스트는 문서에 실린 코드와 예제 파일, 괄호 규칙, 오류 위치를 함께 확인합니다.
+
+## 개발 현황
+
+| 단계 | 목표와 관련 문서 |
+|---|---|
+| 현재 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
+| 다음 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
+| M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
+| M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
+| M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
+
+[통합 개발 문서](docs/DEVELOPMENT_PLAN.md)에서 [의존성의 범위](docs/DEVELOPMENT_PLAN.md#2-의존성과-배포)와 [단계별 완료 조건](docs/DEVELOPMENT_PLAN.md#10-개발-순서)을 확인할 수 있습니다.
