@@ -1,0 +1,37 @@
+record Order {
+    quantity: i32
+}
+
+enum OrderError {
+    InvalidQuantity
+    OutOfStock
+}
+
+func checkQuantity(quantity: i32) -> i32 fails OrderError {
+    if (quantity < 1) {
+        fail OrderError.InvalidQuantity
+    }
+    return quantity
+}
+
+func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
+    let count = try checkQuantity(quantity)
+    if (count > stock) {
+        fail OrderError.OutOfStock
+    }
+    return Order(quantity: count)
+}
+
+func orderStatus(quantity: i32, stock: i32) -> string {
+    match (createOrder(quantity, stock)) {
+        case Ok(_) {
+            return "주문 가능"
+        }
+        case Err(OrderError.InvalidQuantity) {
+            return "수량은 1개 이상이어야 합니다."
+        }
+        case Err(OrderError.OutOfStock) {
+            return "재고가 부족합니다."
+        }
+    }
+}

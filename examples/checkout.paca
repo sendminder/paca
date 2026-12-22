@@ -1,0 +1,14 @@
+func canCheckout(inStock: bool, pickup: bool, hasAddress: bool) -> bool {
+    return inStock and (pickup or hasAddress)
+}
+
+func displayName(name: Option<string>) -> string {
+    match (name) {
+        case Some(value) {
+            return value
+        }
+        case None {
+            return "Guest"
+        }
+    }
+}

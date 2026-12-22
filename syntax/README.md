@@ -1,0 +1,97 @@
+# Paca 문법 요약
+
+**초안 0.2** · [기계 판독용 문법](paca.ebnf) · [전체 설계](../DEVELOPMENT_PLAN.md#4-언어-규칙) · [예제 모음](../examples)
+
+## 함수 하나를 쓰는 순서
+
+1. `func` 다음에 함수 이름을 쓰고 괄호 안에 `이름: 타입` 순으로 인자를 적는다. 인자가 없어도 `()`를 붙인다.
+2. 반환값이 있으면 `-> 타입`을 쓴다. 실패할 수 있으면 그 뒤에 `fails 오류타입`을 덧붙인다.
+3. `let`으로 값을 정한다. 나중에 재대입할 지역 값만 `var`로 선언한다.
+4. `if (조건)`에서 실패 조건을 먼저 처리한다. 정상 경로는 `return 값`으로 끝낸다.
+
+```paca
+enum InputError {
+    InvalidId
+}
+
+func checkId(id: i32) -> i32 fails InputError {
+    if (id < 1) {
+        fail InputError.InvalidId
+    }
+    return id
+}
+```
+
+호출자가 같은 오류를 전달할 때는 `let id = try checkId(rawId)`로 쓴다. `try`는 대입·초기화의 오른쪽 또는 `return` 바로 뒤에 두고 호출 하나에 적용한다. 호출을 더 큰 식 안에 숨기지 않는다. 오류를 직접 처리할 때는 [주문 예제](../examples/order.paca)처럼 `match (호출)`에서 `case Ok(value)`와 오류별 `case Err(ErrorType.Variant)`를 모두 작성한다.
+
+## 소괄호는 언제 쓸까
+
+| 목적 | 권장 표기 | 피할 표기와 이유 |
+|---|---|---|
+| 함수 호출 | `refresh()` | `refresh`는 이름만 가리킨다. |
+| 조건 | `if (count > stock)` | `if count > stock`은 조건 괄호가 빠졌다. |
+| 값 분해 | `match (getItem(request))` | 바깥은 분기 대상이고 안쪽은 호출 인자다. 둘 다 필요하다. |
+| 값 생성 | `Item(id: 7, name: "pen")` | `Item(7, "pen")`은 필드 이름이 없다. |
+| 논리식 | `a and (b or c)` 또는 `(a and b) or c` | `a and b or c`는 묶음이 모호해 거부한다. 두 괄호 배치는 의미가 다르다. |
+| 단순 값 | `return value` | `return (value)`는 허용하지만 괄호를 생략하는 편이 읽기 쉽다. |
+
+```paca
+func canCheckout(inStock: bool, pickup: bool, hasAddress: bool) -> bool {
+    return inStock and (pickup or hasAddress)
+}
+```
+
+`and`와 `or`는 같은 종류끼리만 괄호 없이 이어 쓴다. `if (a and b or c)`에서 바깥 괄호는 조건의 경계만 표시한다. 안쪽에서 어느 두 항을 먼저 판단하는지 `if (a and (b or c))`처럼 밝혀야 한다. `not`으로 비교를 뒤집을 때는 `not (a == b)`로 쓴다.
+
+긴 조건은 아래처럼 소괄호 안에서 줄을 바꾼다. 바깥은 `if`가 검사할 조건이고 안쪽은 방문 수령 또는 주소 확인이다.
+
+```paca
+func checkoutMessage(inStock: bool, pickup: bool, hasAddress: bool) -> string {
+    if (
+        inStock and
+        (pickup or hasAddress)
+    ) {
+        return "결제 가능"
+    }
+    return "재고와 수령 방법을 확인하세요."
+}
+```
+
+## 헷갈리기 쉬운 경계
+
+- **일반 값과 실패** — 선택 값은 `Option<T>`이고 `Some(value)`와 `None`으로 나눈다. 실패하는 함수는 `fails`로 선언한다. 오류를 빈 값으로 몰래 바꾸지 않는다.
+- **같은 값의 분기** — 한 `match` 안에서는 `Ok`와 `Err`, `Some`과 `None`, 열거형의 항목 중 한 종류만 쓴다. 예를 들어 `case Ok(_)` 다음에는 `case Err(OrderError.OutOfStock)`를 쓴다. `case OrderError.OutOfStock`은 오류 열거형 자체를 검사할 때 쓴다.
+- **함수와 데이터** — 일반 함수는 위치 인자를 받고 `record`와 `message`는 필드 이름으로 생성한다. `case Ok(_)`의 밑줄은 성공 값을 쓰지 않는다는 뜻이다.
+- **서비스와 처리 함수** — [상품 예제](../examples/catalog.paca)의 `http GET "/v1/items/{id}" calls getItem`과 `grpc GetItem calls getItem`은 같은 함수를 가리킨다. `on ItemError.Missing http 404 grpc NOT_FOUND`는 오류 하나에 대한 외부 응답이다. `tag 1`은 필드 번호다.
+- **구문과 의미** — `print(42)`는 구문상 호출이다. 문자열만 받는 `print`의 타입 오류, 누락된 `try`, 불완전한 `match`, 자원 수명과 서비스 계약은 이후 컴파일러가 검사한다.
+
+## 문법표를 읽는 법
+
+[paca.ebnf](paca.ebnf)의 시작 규칙은 `file`이다. 따옴표는 실제 토큰, `[ ]`는 생략 가능, `{ }`는 0회 이상 반복, `( )`는 문법의 묶음이다. 따옴표 안의 `"("`와 `")"`는 소스에 쓰는 실제 괄호다. 각 규칙 끝의 세미콜론은 EBNF에서만 사용한다.
+
+| 토큰 | 입력 규칙 |
+|---|---|
+| `NAME` | 영문 소문자로 시작하고 이후 영문자와 숫자를 허용한다. 권장 표기는 `lowerCamelCase`다. |
+| `TYPE` | 영문 대문자로 시작하고 이후 영문자, 숫자, 밑줄을 허용한다. 보통 `UpperCamelCase`를 쓰고 gRPC 상태에는 `NOT_FOUND` 같은 원래 이름을 보존한다. |
+| `INT` | 십진 숫자 한 개 이상이다. 정수의 범위는 타입 검사 단계에서 정한다. |
+| `STRING` | UTF-8 큰따옴표 문자열이다. `\"`, `\\`, `\n`, `\r`, `\t`만 이스케이프로 허용한다. |
+| `NL` | 문장과 선언을 구분한다. LF와 CRLF를 허용한다. 소괄호 안, `{` 바로 뒤, `}` 바로 앞, 파일 양 끝의 줄바꿈을 무시하고 연속된 빈 줄은 합친다. |
+
+따옴표로 정의한 단어는 예약어다. `//` 주석은 문자열 밖에서만 줄 끝까지 이어진다. `} else {`는 같은 줄에 쓴다. 블록에는 문장이 하나 이상 필요하다. 들여쓰기는 공백 4칸을 권장한다. 인자 사이에만 쉼표를 두고 마지막 인자 뒤에는 붙이지 않는다.
+
+## 검사하기
+
+프로젝트 루트에서 실행한다. 별도 패키지 설치가 필요 없다.
+
+```sh
+python3 tools/check_syntax.py examples/*.paca
+python3 tools/check_syntax.py --style examples/*.paca
+python3 tools/check_syntax.py --format json examples/catalog.paca
+python3 -B -m unittest discover -s tests
+```
+
+검사기는 EBNF로부터 다음 토큰을 보고 규칙을 고르는 표를 만든다. 같은 자리에서 규칙 두 개가 경쟁하면 검사를 중단한다. 정상 파일은 출력 없이 0, 문법 또는 선택한 스타일 검사 실패는 1, 파일이나 인자 오류는 2로 끝난다.
+
+`--style`은 `if ((ready))`처럼 한 쌍이 다른 쌍을 그대로 감싸거나 `return (value)`처럼 한 줄의 반환값·대입값 전체를 감싸는 경우 `S0101`을 표시한다. 여러 줄에 걸친 값, 논리식의 부분 묶음, `match (find(id))`의 두 쌍은 유지한다. 원본 파일을 바꾸지 않는다.
+
+일반 출력은 파일과 줄·열을 보여 준다. JSON 모드는 표준 오류에 파일별 첫 진단을 한 줄로 출력한다. `line`과 `column`은 1부터 세고, 열은 유니코드 코드 포인트 기준이다. `start`와 `end`는 0부터 세는 UTF-8 바이트 범위로 끝 위치는 제외한다. `expectedTokens`는 문법상 가능한 다음 토큰의 후보다.

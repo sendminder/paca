@@ -1,0 +1,41 @@
+file        = [ "package" NAME { "." NAME } NL ] declaration { NL declaration } ;
+declaration = function | record | enumeration | message | service ;
+
+function    = "func" NAME "(" [ field { "," field } ] ")" [ "->" type [ "fails" TYPE ] ] block ;
+field       = NAME ":" type ;
+type        = "bool" | "i32" | "i64" | "string" | "bytes" | TYPE | ( "Option" | "Secret" ) "<" type ">" ;
+record      = "record" TYPE "{" field { NL field } "}" ;
+enumeration = "enum" TYPE "{" TYPE { NL TYPE } "}" ;
+
+block       = "{" statement { NL statement } "}" ;
+statement   = binding | NAME ( "=" value | arguments ) | "return" value | "fail" variant | branch | selection ;
+binding     = ( "let" | "var" ) NAME [ ":" type ] "=" value ;
+value       = "try" NAME arguments | expression ;
+branch      = "if" "(" expression ")" block [ "else" block ] ;
+selection   = "match" "(" expression ")" "{" "case" arms "}" ;
+arms        = resultArm { NL "case" resultArm }
+            | optionArm { NL "case" optionArm }
+            | enumArm   { NL "case" enumArm } ;
+resultArm   = ( "Ok" "(" capture ")" | "Err" "(" variant ")" ) block ;
+optionArm   = ( "Some" "(" capture ")" | "None" ) block ;
+enumArm     = variant block ;
+capture     = NAME | "_" ;
+variant     = TYPE "." TYPE ;
+
+expression  = test [ "and" test { "and" test } | "or" test { "or" test } ] ;
+test        = "not" atom | atom [ comparison atom ] ;
+comparison  = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+atom        = STRING | INT | "true" | "false" | "None" | "Some" "(" expression ")"
+            | NAME [ arguments ] { "." NAME } | TYPE ( "." TYPE | initializer )
+            | "(" expression ")" ;
+arguments   = "(" [ expression { "," expression } ] ")" ;
+initializer = "(" named { "," named } ")" ;
+named       = NAME ":" expression ;
+
+message     = "message" TYPE "{" tagged { NL tagged } "}" ;
+tagged      = field "tag" INT ;
+service     = "service" TYPE "{" mapping { NL mapping } "}" ;
+mapping     = "http" method STRING "calls" NAME
+            | "grpc" TYPE "calls" NAME
+            | "on" variant ( "http" INT [ "grpc" TYPE ] | "grpc" TYPE ) ;
+method      = "GET" | "POST" ;

@@ -1,0 +1,33 @@
+package catalog.v1
+
+message GetItemRequest {
+    id: i32 tag 1
+}
+
+message Item {
+    id: i32 tag 1
+    name: string tag 2
+}
+
+enum ItemError {
+    InvalidId
+    Missing
+}
+
+service Catalog {
+    http GET "/v1/items/{id}" calls getItem
+    grpc GetItem calls getItem
+
+    on ItemError.InvalidId http 400 grpc INVALID_ARGUMENT
+    on ItemError.Missing http 404 grpc NOT_FOUND
+}
+
+func getItem(request: GetItemRequest) -> Item fails ItemError {
+    if (request.id < 1) {
+        fail ItemError.InvalidId
+    }
+    if (request.id != 7) {
+        fail ItemError.Missing
+    }
+    return Item(id: request.id, name: "pen")
+}
