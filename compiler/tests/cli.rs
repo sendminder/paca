@@ -157,3 +157,22 @@ fn aliases_of_the_source_are_rejected() {
         include_bytes!("../../examples/hello.paca")
     );
 }
+
+#[test]
+fn syntax_only_checks_structure_without_type_checking() {
+    let p = Project::new();
+    p.write("func main() { print(42) }");
+    let args = ["check", "--syntax-only", "main.paca"];
+    let result = p.command().args(args).output().unwrap();
+    assert!(result.status.success() && result.stderr.is_empty());
+    p.write("func main() { if true { print(42) } }");
+    let result = p.command().args(args).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("E0101"));
+    let result = p
+        .command()
+        .args(["build", "--syntax-only", "main.paca"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+}

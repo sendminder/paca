@@ -1,9 +1,9 @@
+pub mod ast;
 pub mod diagnostic;
 mod lexer;
+mod parser;
 
 use diagnostic::{Diagnostic, Result, Span};
-use lexer::{Token, decode, lex};
-
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
@@ -11,73 +11,7 @@ pub struct Program {
     pub output: String,
 }
 
-struct Parser<'a> {
-    tokens: Vec<Token<'a>>,
-    at: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn current(&self) -> Token<'a> {
-        self.tokens[self.at]
-    }
-    fn take(&mut self) -> Token<'a> {
-        let token = self.current();
-        if !token.text.is_empty() {
-            self.at += 1;
-        }
-        token
-    }
-    fn expect(&mut self, text: &str) -> Result<()> {
-        let token = self.current();
-        if token.text != text {
-            let message = if text.is_empty() {
-                "프로그램 끝에 불필요한 코드가 있습니다.".into()
-            } else {
-                format!("이 위치에 '{text}' 토큰이 필요합니다.")
-            };
-            return Err(Diagnostic::new("E0101", token.span, message));
-        }
-        self.take();
-        Ok(())
-    }
-    fn parse(&mut self) -> Result<Program> {
-        for text in ["func", "main", "(", ")", "{", "print", "("] {
-            self.expect(text)?;
-        }
-        let arg = self.take();
-        let integer = arg.text.as_bytes().first().is_some_and(u8::is_ascii_digit);
-        if !integer && !arg.text.starts_with('"') {
-            return Err(Diagnostic::new(
-                "E0101",
-                arg.span,
-                "문자열 또는 정수 리터럴이 필요합니다.",
-            ));
-        }
-        for text in [")", "}", ""] {
-            self.expect(text)?;
-        }
-        if integer {
-            if arg.text.parse::<i64>().is_err() {
-                return Err(Diagnostic::new(
-                    "E0202",
-                    arg.span,
-                    "i64 범위를 초과한 정수입니다.",
-                ));
-            }
-            return Err(Diagnostic::mismatch(
-                arg.span,
-                "string",
-                "i64",
-                "print에는 문자열이 필요합니다.",
-            ));
-        }
-        Ok(Program {
-            output: decode(arg),
-        })
-    }
-}
-
-pub fn check(input: &[u8]) -> Result<Program> {
+pub fn parse(input: &[u8]) -> Result<ast::Module> {
     if input.len() > MAX_SOURCE_BYTES {
         return Err(Diagnostic::new(
             "E0102",
@@ -90,11 +24,65 @@ pub fn check(input: &[u8]) -> Result<Program> {
         let end = error.error_len().map_or(input.len(), |len| start + len);
         Diagnostic::new("E0001", Span { start, end }, "UTF-8 파일이 필요합니다.")
     })?;
-    Parser {
-        tokens: lex(source)?,
-        at: 0,
+    parser::parse(source)
+}
+
+// Initial semantic subset. The syntax-only entry accepts the entire draft.
+pub fn check(input: &[u8]) -> Result<Program> {
+    use ast::{ExprKind, StatementKind, Type};
+    let module = parse(input)?;
+    let unsupported = |span| {
+        Diagnostic::new(
+            "E0103",
+            span,
+            "초기 컴파일러는 main 함수의 단일 출력문만 지원합니다.",
+        )
+    };
+    let [main] = module.functions.as_slice() else {
+        return Err(unsupported(Span::default()));
+    };
+    if main.name.text != "main"
+        || !main.params.is_empty()
+        || main.result != Type::Unit
+        || module.package.is_some()
+        || !module.records.is_empty()
+        || !module.services.is_empty()
+        || !module.enums.is_empty()
+    {
+        return Err(unsupported(main.name.span));
     }
-    .parse()
+    let [statement] = main.body.as_slice() else {
+        return Err(unsupported(main.name.span));
+    };
+    let StatementKind::Call(call) = &statement.kind else {
+        return Err(unsupported(statement.span));
+    };
+    let ExprKind::Call { name, args, .. } = &call.kind else {
+        return Err(unsupported(call.span));
+    };
+    let [arg] = args.as_slice() else {
+        return Err(unsupported(name.span));
+    };
+    if name.text != "print" {
+        return Err(unsupported(name.span));
+    }
+    match &arg.kind {
+        ExprKind::Text(text) => Ok(Program {
+            output: text.clone(),
+        }),
+        ExprKind::Int(value) if value.parse::<i64>().is_err() => Err(Diagnostic::new(
+            "E0202",
+            arg.span,
+            "i64 범위를 초과한 정수입니다.",
+        )),
+        ExprKind::Int(_) => Err(Diagnostic::mismatch(
+            arg.span,
+            "string",
+            "i64",
+            "print에는 문자열이 필요합니다.",
+        )),
+        _ => Err(unsupported(arg.span)),
+    }
 }
 
 #[cfg(test)]

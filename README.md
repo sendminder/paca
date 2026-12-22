@@ -32,6 +32,7 @@ python3 tools/check_syntax.py --style examples/*.paca
 
 ```sh
 ./paca check examples/hello.paca
+./paca check --syntax-only examples/catalog.paca
 ./paca run examples/hello.paca
 ./paca build examples/hello.paca --release -o target/hello
 ./target/hello
@@ -40,7 +41,7 @@ cargo test --frozen
 
 `run`과 `./target/hello`는 각각 `Hello, Paca!`를 한 줄 출력합니다. `./paca`는 저장소에서 Cargo를 호출하는 실행 스크립트입니다. 빌드에는 `rustc`와 시스템 링커가 필요하고, 생성된 프로그램은 같은 운영체제와 아키텍처에서 Rust 도구 없이 실행합니다.
 
-`check`는 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
+`check --syntax-only`는 문법 초안 0.2 전체를 읽습니다. `check`는 타입과 지원 범위까지 확인하며 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
 
 ## Paca 코드 읽기
 

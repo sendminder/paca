@@ -90,7 +90,9 @@ python3 tools/check_syntax.py --format json examples/catalog.paca
 python3 -B -m unittest discover -s tests
 ```
 
-검사기는 EBNF로부터 다음 토큰을 보고 규칙을 고르는 표를 만든다. 같은 자리에서 규칙 두 개가 경쟁하면 검사를 중단한다. 정상 파일은 출력 없이 0, 문법 또는 선택한 스타일 검사 실패는 1, 파일이나 인자 오류는 2로 끝난다.
+Rust 컴파일러의 `./paca check --syntax-only examples/catalog.paca`로 같은 문법을 검사할 수 있다. `cargo build --frozen` 후 `python3 -B tools/compare_parsers.py target/debug/paca`를 실행하면 두 파서의 판정을 비교한다. 원본과 CRLF 변형을 확인하고 토큰을 하나씩 지우거나 짝이 맞는 괄호를 한 쌍씩 지운 입력도 검사한다. Rust 파서는 파일 크기, 토큰 수와 중첩 깊이에 제한을 둔다.
+
+Python 검사기는 EBNF로부터 다음 토큰을 보고 규칙을 고르는 표를 만든다. 같은 자리에서 규칙 두 개가 경쟁하면 검사를 중단한다. 정상 파일은 출력 없이 0, 문법 또는 선택한 스타일 검사 실패는 1, 파일이나 인자 오류는 2로 끝난다.
 
 `--style`은 `if ((ready))`처럼 한 쌍이 다른 쌍을 그대로 감싸거나 `return (value)`처럼 한 줄의 반환값·대입값 전체를 감싸는 경우 `S0101`을 표시한다. 여러 줄에 걸친 값, 논리식의 부분 묶음, `match (find(id))`의 두 쌍은 유지한다. 원본 파일을 바꾸지 않는다.
 

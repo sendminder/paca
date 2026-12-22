@@ -13,7 +13,7 @@ use std::{
 const HELP: &str = "Paca — native language prototype
 
 Usage:
-  paca check <file.paca>
+  paca check <file.paca> [--syntax-only]
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
   paca --version
@@ -23,6 +23,7 @@ Use --format json to emit structured diagnostics on stderr.";
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
     Check,
+    Syntax,
     Build,
     Run,
 }
@@ -39,7 +40,7 @@ fn parse(
     json: &mut bool,
 ) -> Result<Option<Options>, String> {
     let command = args.next().ok_or(HELP)?;
-    let action = match command.to_str() {
+    let mut action = match command.to_str() {
         Some("-h" | "--help") => {
             println!("{HELP}");
             return Ok(None);
@@ -56,12 +57,13 @@ fn parse(
     let (mut source, mut output, mut release) = (None, None, false);
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--syntax-only") if action == Action::Check => action = Action::Syntax,
             Some("--format") => match args.next().as_deref().and_then(|x| x.to_str()) {
                 Some("json") => *json = true,
                 Some("text") => *json = false,
                 _ => return Err("--format requires text or json".into()),
             },
-            Some("--release") if action != Action::Check => release = true,
+            Some("--release") if matches!(action, Action::Build | Action::Run) => release = true,
             Some("-o") if action == Action::Build && output.is_none() => {
                 let path = args.next().ok_or("-o requires a path")?;
                 if path.is_empty() || path.to_string_lossy().starts_with('-') {
@@ -105,6 +107,13 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let path = &options.source;
     let filename = path.to_string_lossy();
     let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
+    if options.action == Action::Syntax {
+        if let Err(err) = paca::parse(&input) {
+            eprintln!("{}", err.render(&filename, &input, *json));
+            return Ok(ExitCode::FAILURE);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     let program = match check(&input) {
         Ok(program) => program,
         Err(err) => {
@@ -113,7 +122,7 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
         }
     };
     match options.action {
-        Action::Check => {}
+        Action::Check | Action::Syntax => {}
         Action::Build => {
             let output = options.output.unwrap_or_else(|| path.with_extension(""));
             native::build(path, &program, &output, options.release)
