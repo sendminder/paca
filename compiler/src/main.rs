@@ -1,3 +1,5 @@
+mod native;
+
 use paca::{MAX_SOURCE_BYTES, check, diagnostic::quote};
 use std::{
     env,
@@ -11,8 +13,76 @@ use std::{
 const HELP: &str = "Paca — native language prototype
 
 Usage:
-  paca check <file.paca> [--format text|json]
-  paca --version";
+  paca check <file.paca>
+  paca build <file.paca> [-o <executable>] [--release]
+  paca run <file.paca> [--release]
+  paca --version
+
+Use --format json to emit structured diagnostics on stderr.";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Check,
+    Build,
+    Run,
+}
+
+struct Options {
+    action: Action,
+    source: PathBuf,
+    output: Option<PathBuf>,
+    release: bool,
+}
+
+fn parse(
+    mut args: impl Iterator<Item = OsString>,
+    json: &mut bool,
+) -> Result<Option<Options>, String> {
+    let command = args.next().ok_or(HELP)?;
+    let action = match command.to_str() {
+        Some("-h" | "--help") => {
+            println!("{HELP}");
+            return Ok(None);
+        }
+        Some("-V" | "--version") => {
+            println!("paca {}", env!("CARGO_PKG_VERSION"));
+            return Ok(None);
+        }
+        Some("check") => Action::Check,
+        Some("build") => Action::Build,
+        Some("run") => Action::Run,
+        _ => return Err(HELP.into()),
+    };
+    let (mut source, mut output, mut release) = (None, None, false);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--format") => match args.next().as_deref().and_then(|x| x.to_str()) {
+                Some("json") => *json = true,
+                Some("text") => *json = false,
+                _ => return Err("--format requires text or json".into()),
+            },
+            Some("--release") if action != Action::Check => release = true,
+            Some("-o") if action == Action::Build && output.is_none() => {
+                let path = args.next().ok_or("-o requires a path")?;
+                if path.is_empty() || path.to_string_lossy().starts_with('-') {
+                    return Err("-o requires a path".into());
+                }
+                output = Some(PathBuf::from(path))
+            }
+            _ if source.is_none() && !arg.to_string_lossy().starts_with('-') => {
+                source = Some(PathBuf::from(arg))
+            }
+            _ => return Err(HELP.into()),
+        }
+    }
+    let source = source.ok_or(HELP)?;
+    Ok(Some(Options {
+        action,
+        source,
+        output,
+        release,
+    }))
+}
 
 fn read_source(path: &Path) -> io::Result<Vec<u8>> {
     if !path.is_file() {
@@ -28,47 +98,38 @@ fn read_source(path: &Path) -> io::Result<Vec<u8>> {
     Ok(input)
 }
 
-fn run(args: Vec<OsString>, json: &mut bool) -> Result<ExitCode, String> {
-    let mut items = args.into_iter();
-    let command = items.next().ok_or(HELP)?;
-    if command == "--help" || command == "-h" {
-        println!("{HELP}");
+fn execute(json: &mut bool) -> Result<ExitCode, String> {
+    let Some(options) = parse(env::args_os().skip(1), json)? else {
         return Ok(ExitCode::SUCCESS);
-    }
-    if command == "--version" || command == "-V" {
-        println!("paca {}", env!("CARGO_PKG_VERSION"));
-        return Ok(ExitCode::SUCCESS);
-    }
-    if command != "check" {
-        return Err(HELP.to_owned());
-    }
-    let mut path = None;
-    while let Some(arg) = items.next() {
-        if arg == "--format" {
-            let format = items.next().ok_or("--format requires text or json")?;
-            if format != "text" && format != "json" {
-                return Err("--format requires text or json".into());
-            }
-            *json = format == "json";
-        } else if arg.to_string_lossy().starts_with('-') || path.is_some() {
-            return Err(HELP.to_owned());
-        } else {
-            path = Some(PathBuf::from(arg));
-        }
-    }
-    let path = path.ok_or(HELP)?;
+    };
+    let path = &options.source;
     let filename = path.to_string_lossy();
-    let input = read_source(&path).map_err(|err| format!("{filename}: {err}"))?;
-    if let Err(err) = check(&input) {
-        eprintln!("{}", err.render(&filename, &input, *json));
-        return Ok(ExitCode::FAILURE);
+    let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
+    let program = match check(&input) {
+        Ok(program) => program,
+        Err(err) => {
+            eprintln!("{}", err.render(&filename, &input, *json));
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    match options.action {
+        Action::Check => {}
+        Action::Build => {
+            let output = options.output.unwrap_or_else(|| path.with_extension(""));
+            native::build(path, &program, &output, options.release)
+                .map_err(|e| format!("{}: {e}", output.display()))?;
+        }
+        Action::Run => {
+            let status = native::run(&program, options.release).map_err(|e| e.to_string())?;
+            return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
     let mut json = false;
-    match run(env::args_os().skip(1).collect(), &mut json) {
+    match execute(&mut json) {
         Ok(code) => code,
         Err(message) => {
             if json {

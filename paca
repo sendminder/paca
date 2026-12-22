@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run the workspace CLI without installing a global command.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+if [ -x "$root/.paca-dev/cargo/bin/rustup" ]; then
+    export CARGO_HOME="$root/.paca-dev/cargo"
+    export RUSTUP_HOME="$root/.paca-dev/rustup"
+    export PATH="$CARGO_HOME/bin:$PATH"
+fi
+exec cargo run --quiet --frozen --manifest-path "$root/Cargo.toml" --bin paca -- "$@"

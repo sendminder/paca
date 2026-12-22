@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-Rust로 만든 `paca check`는 [첫 예제](examples/hello.paca)의 문법과 출력 인자를 검사합니다. 더 넓은 문법 초안은 Python 도구로 검증할 수 있습니다. 네이티브 빌드와 서버 실행은 아직 준비 중입니다.
+[첫 예제](examples/hello.paca)를 검사하고 네이티브 실행 파일로 빌드할 수 있습니다. 현재 컴파일러는 단일 문자열 출력문을 지원합니다. 주문과 서비스 예제는 아직 문법 검사용입니다.
 
 ```paca
 func main() {
@@ -28,15 +28,19 @@ python3 tools/check_syntax.py --style examples/*.paca
 
 ## 컴파일러 개발판
 
-[rust-toolchain.toml](rust-toolchain.toml)에 지정한 Rust 도구를 설치하면 별도 크레이트 없이 검사기를 빌드할 수 있습니다. 저장소 루트에서 실행합니다.
+[rust-toolchain.toml](rust-toolchain.toml)에 지정한 Rust 도구를 설치하면 외부 크레이트 없이 컴파일러를 빌드할 수 있습니다. 저장소 루트에서 실행합니다.
 
 ```sh
-cargo build --frozen
-./target/debug/paca check examples/hello.paca
+./paca check examples/hello.paca
+./paca run examples/hello.paca
+./paca build examples/hello.paca --release -o target/hello
+./target/hello
 cargo test --frozen
 ```
 
-`check`는 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
+`run`과 `./target/hello`는 각각 `Hello, Paca!`를 한 줄 출력합니다. `./paca`는 저장소에서 Cargo를 호출하는 실행 스크립트입니다. 빌드에는 `rustc`와 시스템 링커가 필요하고, 생성된 프로그램은 같은 운영체제와 아키텍처에서 Rust 도구 없이 실행합니다.
+
+`check`는 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
 
 ## Paca 코드 읽기
 

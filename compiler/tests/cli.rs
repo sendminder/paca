@@ -74,3 +74,86 @@ fn diagnostic_streams_and_exit_codes() {
         assert!(output.stdout.is_empty() && !output.stderr.is_empty());
     }
 }
+
+#[test]
+fn build_and_run_are_native_and_preserve_literal_data() {
+    let p = Project::new();
+    p.write(
+        r#"func main() {
+    print("한글 🦙 \" \\ \n\t\r // {} {name} \"); panic!(\"injected\"); //")
+}"#,
+    );
+    let expected = "한글 🦙 \" \\ \n\t\r // {} {name} \"); panic!(\"injected\"); //\n".as_bytes();
+    let exe = p.0.join("native test");
+    fs::write(&exe, b"old build").unwrap();
+    let build = p
+        .command()
+        .args(["build", "main.paca", "-o", "native test", "--release"])
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{:?}", build);
+    assert!(build.stdout.is_empty() && build.stderr.is_empty());
+    let run = p.command().args(["run", "main.paca"]).output().unwrap();
+    fs::remove_file(p.0.join("main.paca")).unwrap();
+    for output in [run, Command::new(&exe).env_clear().output().unwrap()] {
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, expected);
+        assert!(output.stderr.is_empty());
+    }
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[test]
+fn build_failure_never_replaces_files_or_runs_old_artifacts() {
+    let p = Project::new();
+    let dest = p.0.join("main");
+    fs::write(&dest, b"old").unwrap();
+    p.write(b"func main() { print(5) }");
+    let invalid = p.command().args(["build", "main.paca"]).output().unwrap();
+    assert_eq!(invalid.status.code(), Some(1));
+    p.write(include_bytes!("../../examples/hello.paca"));
+    for args in [
+        &["build", "main.paca"][..],
+        &["run", "main.paca"],
+        &["build", "main.paca", "-o", "main.paca"],
+        &["build", "main.paca", "-o", "missing/child"],
+    ] {
+        let failure = p
+            .command()
+            .args(args)
+            .env("RUSTC", p.0.join("missing rustc"))
+            .output()
+            .unwrap();
+        assert_eq!(failure.status.code(), Some(2), "{failure:?}");
+        assert!(failure.stdout.is_empty());
+    }
+    assert_eq!(fs::read(&dest).unwrap(), b"old");
+    assert_eq!(
+        fs::read(p.0.join("main.paca")).unwrap(),
+        include_bytes!("../../examples/hello.paca")
+    );
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn aliases_of_the_source_are_rejected() {
+    let p = Project::new();
+    p.write(include_bytes!("../../examples/hello.paca"));
+    let src = p.0.join("main.paca");
+    std::os::unix::fs::symlink(&src, p.0.join("alias")).unwrap();
+    fs::hard_link(&src, p.0.join("hard")).unwrap();
+    for dst in ["alias", "hard", "."] {
+        let failure = p
+            .command()
+            .args(["build", "main.paca", "-o", dst])
+            .output()
+            .unwrap();
+        assert_eq!(failure.status.code(), Some(2));
+    }
+    assert!(p.0.join("alias").is_symlink());
+    assert_eq!(
+        fs::read(&src).unwrap(),
+        include_bytes!("../../examples/hello.paca")
+    );
+}
