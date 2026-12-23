@@ -20,7 +20,7 @@ fn field_schema(field: &Field) -> Json {
         ]),
         Type::I64 => obj([
             ("type", text("string")),
-            ("pattern", text("^-?(0|[1-9][0-9]*)$")),
+            ("pattern", text("^(0|-?[1-9][0-9]*)$")),
             ("description", text("Signed 64-bit decimal integer")),
         ]),
         Type::Text => obj([("type", text("string"))]),

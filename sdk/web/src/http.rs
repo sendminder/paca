@@ -47,6 +47,11 @@ pub fn post<I: DeserializeOwned + 'static, O: Serialize + 'static>(
         method: Method::POST,
         path,
         call: Box::new(move |_, body| {
+            // A derived struct may also deserialize from a positional array.
+            // Paca wire fields are always named in JSON.
+            if body.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+                return Err(Failure::invalid());
+            }
             let value = serde_json::from_slice(body).map_err(|_| Failure::invalid())?;
             encode(handler(value)?)
         }),
@@ -167,7 +172,7 @@ pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Repl
             br#"{"ok":true}"#.to_vec(),
         );
     }
-    let mut method_mismatch = false;
+    let mut allowed = Vec::new();
     for route in routes {
         let params = match matches_path(route.path, path) {
             Ok(None) => continue,
@@ -175,7 +180,7 @@ pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Repl
             Err(_) => return problem(400, "InvalidPath"),
         };
         if route.method != req.method() {
-            method_mismatch = true;
+            allowed.push(route.method.as_str());
             continue;
         }
         let result = read(req).await.and_then(|body| {
@@ -189,16 +194,40 @@ pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Repl
             Err(err) => problem(err.http, err.code),
         };
     }
-    if method_mismatch {
-        problem(405, "MethodNotAllowed")
-    } else {
-        problem(404, "RouteNotFound")
+    if allowed.is_empty() {
+        return problem(404, "RouteNotFound");
     }
+    let mut reply = problem(405, "MethodNotAllowed");
+    reply.headers_mut().insert(
+        header::ALLOW,
+        allowed.join(", ").parse().expect("validated methods"),
+    );
+    reply
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn post_requires_a_json_object_with_named_fields() {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Item {
+            id: i32,
+        }
+        let route = post("/items", Ok::<Item, Failure>);
+        let parse = |body: &[u8]| (route.call)(&Params::default(), body);
+        assert_eq!(parse(br#"  {"id":7}"#).unwrap(), br#"{"id":7}"#);
+        for invalid in [
+            &b"[7]"[..],
+            br#"{}"#,
+            br#"{"id":1,"id":7}"#,
+            br#"{"id":7,"unknown":true}"#,
+        ] {
+            assert_eq!(parse(invalid).unwrap_err().http, 400);
+        }
+    }
+
     #[test]
     fn paths_match_whole_segments_and_decode_once() {
         let params = matches_path("/a/{name}/{id}", "/a/%ED%8C%8C%EC%B9%B4/7")

@@ -89,6 +89,57 @@ def check_grpc(address):
     print("gRPC catalog OK")
 
 
+LIMIT = 1024 * 1024
+
+
+def check_post(address):
+    payload = dict(text="파카 🦙", sequence=str(2**63-1), active=False, data="AP8B")
+    encoded = json.dumps(payload, ensure_ascii=False).encode()
+
+    def post(body, media="application/json"):
+        return request(address, "/v1/echo", method="POST", body=body,
+                       headers={"Content-Type": media})
+
+    assert post(encoded) == (200, "application/json", payload)
+    assert post(encoded, "text/plain")[0] == 415
+    for body in (b"{", b"{}", json.dumps(list(payload.values())),
+                 json.dumps(dict(payload, unknown=True)), json.dumps(dict(payload, sequence=1)),
+                 json.dumps(dict(payload, data="?")), json.dumps(dict(payload, sequence=str(2**63)))):
+        assert post(body) == (400, "application/problem+json",
+                              {"type": "about:blank", "title": "Bad Request",
+                               "status": 400, "code": "InvalidRequest"})
+    boundary = encoded.ljust(LIMIT, b" ")
+    assert post(boundary)[0] == 200
+    assert post(boundary + b" ")[0] == 413
+    # Passing an iterable makes http.client issue a chunked request without Content-Length.
+    assert post(iter((encoded, b" " * LIMIT)))[0] == 413
+    assert post(encoded) == (200, "application/json", payload)
+    print("POST JSON, chunked input, 1 MiB boundary and recovery OK")
+
+
+def check_rpc_limits(address):
+    import grpc
+    import echo_pb2 as types
+    import echo_pb2_grpc as services
+
+    with grpc.insecure_channel(address) as channel:
+        call = services.EchoStub(channel).EchoPayload
+        item = types.Payload(text="파카 🦙", sequence=2**63-1, active=False, data=b"\x00\xff\x01")
+        assert call(item, timeout=3) == item
+        # One field tag and a three-byte length prefix precede the data.
+        exact = types.Payload(data=b"a" * (LIMIT-4))
+        assert exact.ByteSize() == LIMIT
+        assert call(exact, timeout=3) == exact
+        try:
+            call(types.Payload(data=exact.data + b"b"), timeout=3)
+        except grpc.RpcError as exc:
+            assert exc.code() == grpc.StatusCode.RESOURCE_EXHAUSTED, exc
+        else:
+            raise AssertionError("accepted oversized RPC")
+        assert call(item, timeout=3) == item
+    print("gRPC scalars, 1 MiB boundary and recovery OK")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
@@ -96,21 +147,25 @@ def main():
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     compiler = args.compiler.resolve(strict=True)
-    source = ROOT / "examples/catalog.paca"
     with TemporaryDirectory(prefix="paca service ") as tmp:
-        exe = Path(tmp) / "catalog"
         flags = ["--release"] if args.release else []
-        subprocess.run([compiler, "build", source, *flags, "-o", exe], cwd=tmp, check=True)
         if args.grpc:
-            subprocess.run([compiler, "schema", "proto", source, "-o", "catalog.proto"],
-                           cwd=tmp, check=True)
-            subprocess.run([sys.executable, "-m", "grpc_tools.protoc", "-I.", "--python_out=.",
-                            "--grpc_python_out=.", "catalog.proto"], cwd=tmp, check=True)
             sys.path.insert(0, tmp)
-        with server(exe) as addresses:
-            check_http(addresses["HTTP"])
+        for name, http_test, rpc_test in [("catalog", check_http, check_grpc),
+                                          ("echo", check_post, check_rpc_limits)]:
+            source = ROOT / "examples" / f"{name}.paca"
+            exe = Path(tmp) / name
+            subprocess.run([compiler, "build", source, *flags, "-o", exe], cwd=tmp, check=True)
             if args.grpc:
-                check_grpc(addresses["gRPC"])
+                schema = name + ".proto"
+                subprocess.run([compiler, "schema", "proto", source, "-o", schema],
+                               cwd=tmp, check=True)
+                subprocess.run([sys.executable, "-m", "grpc_tools.protoc", "-I.", "--python_out=.",
+                                "--grpc_python_out=.", schema], cwd=tmp, check=True)
+            with server(exe) as addresses:
+                http_test(addresses["HTTP"])
+                if args.grpc:
+                    rpc_test(addresses["gRPC"])
     print("Clean server shutdown OK")
 
 

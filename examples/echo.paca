@@ -1,0 +1,17 @@
+package echo.v1
+
+message Payload {
+    text: string tag 1
+    sequence: i64 tag 2
+    active: bool tag 3
+    data: bytes tag 4
+}
+
+service Echo {
+    http POST "/v1/echo" calls echo
+    grpc EchoPayload calls echo
+}
+
+func echo(input: Payload) -> Payload {
+    return input
+}

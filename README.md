@@ -137,6 +137,16 @@ python3 -B tools/check_schemas.py target/debug/paca
 
 필드 번호 중복, 경로 변수 누락, 잘못된 처리 함수와 오류 응답 누락을 빌드 전에 검사합니다. `GET`은 모든 요청 필드를 경로에서, `POST`는 JSON 본문에서 받도록 선언합니다. 현재 `message`에는 `bool`, `i32`, `i64`, `string`, `bytes` 필드를 쓸 수 있습니다.
 
+[에코 예제](examples/echo.paca)는 같은 메시지를 JSON과 Protobuf로 주고받습니다. 상품 서버를 종료한 뒤 `./paca run examples/echo.paca`로 실행하고 다른 터미널에서 다음 요청을 보냅니다.
+
+```sh
+curl -i http://127.0.0.1:8080/v1/echo \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"파카","sequence":"9223372036854775807","active":false,"data":"AP8B"}'
+```
+
+`sequence`는 정밀도 손실을 피하는 십진 문자열이고 `data`는 Base64 문자열입니다. 본문이나 단건 메시지가 1 MiB를 초과하면 HTTP는 `413`, gRPC는 `RESOURCE_EXHAUSTED`를 반환합니다.
+
 ## 코드 정리
 
 `./paca fmt --check examples/order.paca`는 파일을 바꾸지 않고 확인합니다. 정리가 필요하면 `S0102`와 종료 코드 `1`을 반환합니다. `./paca fmt examples/order.paca`는 문법이 맞는 파일의 들여쓰기, 공백과 줄바꿈을 정리합니다. 명시한 괄호와 주석을 유지하고, 토큰이 달라지면 원본을 교체하지 않습니다.
