@@ -1,0 +1,93 @@
+package stock.v1
+
+message StockRequest {
+    current: i32 tag 1
+    delta: i32 tag 2
+}
+
+message StockReply {
+    remaining: i32 tag 1
+}
+
+enum StockError {
+    InvalidStock
+    InsufficientStock
+    Overflow
+}
+
+service Inventory {
+    http POST "/v1/stock/preview" calls previewStock
+    grpc PreviewStock calls previewStock
+
+    on StockError.InvalidStock http 400 grpc INVALID_ARGUMENT
+    on StockError.InsufficientStock http 409 grpc FAILED_PRECONDITION
+    on StockError.Overflow http 422 grpc OUT_OF_RANGE
+}
+
+func nextStock(request: &StockRequest) -> i32 fails StockError {
+    if (request.current < 0) {
+        fail StockError.InvalidStock
+    }
+    match (checkedAdd(request.current, request.delta)) {
+        case Some(next) {
+            if (next < 0) {
+                fail StockError.InsufficientStock
+            }
+            return next
+        }
+        case None {
+            fail StockError.Overflow
+        }
+    }
+}
+
+func previewStock(request: StockRequest) -> StockReply fails StockError {
+    let remaining = try nextStock(&request)
+    return StockReply(remaining: remaining)
+}
+
+func testExactStock() -> bool {
+    match (previewStock(StockRequest(current: 7, delta: -7))) {
+        case Ok(reply) {
+            return reply.remaining == 0
+        }
+        case Err(StockError.InvalidStock) {
+            return false
+        }
+        case Err(StockError.InsufficientStock) {
+            return false
+        }
+        case Err(StockError.Overflow) {
+            return false
+        }
+    }
+}
+
+func rejects(request: StockRequest, expected: StockError) -> bool {
+    match (previewStock(request)) {
+        case Ok(_) {
+            return false
+        }
+        case Err(StockError.InvalidStock) {
+            return expected == StockError.InvalidStock
+        }
+        case Err(StockError.InsufficientStock) {
+            return expected == StockError.InsufficientStock
+        }
+        case Err(StockError.Overflow) {
+            return expected == StockError.Overflow
+        }
+    }
+}
+
+func testInvalidStock() -> bool {
+    return rejects(StockRequest(current: -1, delta: 4), StockError.InvalidStock)
+}
+
+func testInsufficientStock() -> bool {
+    return rejects(StockRequest(current: 7, delta: -8), StockError.InsufficientStock)
+}
+
+func testStockOverflow() -> bool {
+    return rejects(StockRequest(current: 2147483647, delta: 1), StockError.Overflow)
+}

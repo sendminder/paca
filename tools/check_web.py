@@ -140,7 +140,63 @@ def check_rpc_limits(address):
     print("gRPC scalars, 1 MiB boundary and recovery OK")
 
 
+# Current stock, signed change, HTTP status, gRPC status name, reply value or error.
+STOCK = (
+    (7, -2, 200, "OK", 5),
+    (7, -7, 200, "OK", 0),
+    (0, 7, 200, "OK", 7),
+    (7, -8, 409, "FAILED_PRECONDITION", "InsufficientStock"),
+    (-1, 1, 400, "INVALID_ARGUMENT", "InvalidStock"),
+    (-2**31, -1, 400, "INVALID_ARGUMENT", "InvalidStock"),
+    (2**31 - 1, 1, 422, "OUT_OF_RANGE", "Overflow"),
+    (2**31 - 1, -2**31, 409, "FAILED_PRECONDITION", "InsufficientStock"),
+    (2**31 - 1, 0, 200, "OK", 2**31 - 1),
+    (0, 0, 200, "OK", 0),
+    (7, -2, 200, "OK", 5),
+)
+
+
+def check_stock_http(address):
+    def post(**values):
+        return request(address, "/v1/stock/preview", method="POST",
+                       body=json.dumps(values), headers={"Content-Type": "application/json"})
+
+    for bad in (dict(current=2**31, delta=0), dict(current=0, delta=-2**31-1),
+                dict(current=True, delta=1), dict(current=1), dict(delta=1)):
+        status, media, problem = post(**bad)
+        assert (status, media, problem["code"]) == (400, "application/problem+json", "InvalidRequest")
+    for current, delta, status, _, want in STOCK:
+        actual, media, data = post(current=current, delta=delta)
+        assert actual == status, (current, delta, actual, data)
+        if status == 200:
+            assert media == "application/json" and data == {"remaining": want}, data
+        else:
+            assert media == "application/problem+json"
+            assert (data["status"], data["code"], data["type"]) == (status, want, "about:blank"), data
+    assert request(address, "/readyz")[0] == 200
+    print("HTTP stock range, error mapping and recovery OK")
+
+
+def check_stock_grpc(address):
+    import grpc
+    import stock_pb2 as types
+    import stock_pb2_grpc as services
+
+    with grpc.insecure_channel(address) as channel:
+        call = services.InventoryStub(channel).PreviewStock
+        for current, delta, _, status, want in STOCK:
+            try:
+                reply = call(types.StockRequest(current=current, delta=delta), timeout=3)
+            except grpc.RpcError as exc:
+                assert (exc.code(), exc.details()) == (grpc.StatusCode[status], want), exc
+            else:
+                assert status == "OK" and reply.remaining == want, (current, delta, reply)
+    print("gRPC stock range, error mapping and recovery OK")
+
+
 def main():
+    if not __debug__:
+        raise SystemExit("Run without -O to enable protocol checks.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
     parser.add_argument("--grpc", action="store_true", help="requires grpcio and grpcio-tools")
@@ -153,7 +209,8 @@ def main():
         if args.grpc:
             sys.path.insert(0, tmp)
         for name, http_test, rpc_test in [("catalog", check_http, check_grpc),
-                                          ("echo", check_post, check_rpc_limits)]:
+                                          ("echo", check_post, check_rpc_limits),
+                                          ("stock", check_stock_http, check_stock_grpc)]:
             source = ROOT / "examples" / f"{name}.paca"
             exe = Path(tmp) / name
             subprocess.run([compiler, "build", source, *flags, "-o", exe], cwd=tmp, check=True)

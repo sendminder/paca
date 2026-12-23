@@ -41,6 +41,7 @@ cd paca
 | [조건식과 선택 값 테스트](examples/checkout.paca) | `./paca test examples/checkout.paca` |
 | [상품 이름을 수정하고 재고 유지](examples/borrow.paca) | `./paca test examples/borrow.paca` |
 | [정수 계산과 범위 초과 처리](examples/arithmetic.paca) | `./paca test examples/arithmetic.paca` |
+| [재고 증감과 오류 응답](examples/stock.paca) | `./paca test examples/stock.paca` |
 | [서비스 계약 검사](examples/catalog.paca) | `./paca check examples/catalog.paca` |
 | [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
@@ -193,6 +194,27 @@ curl -i http://127.0.0.1:8080/v1/echo \
 ```
 
 `sequence`는 정밀도 손실을 피하는 십진 문자열이고 `data`는 Base64 문자열입니다. 본문이나 단건 메시지가 1 MiB를 초과하면 HTTP는 `413`, gRPC는 `RESOURCE_EXHAUSTED`를 반환합니다.
+
+### 재고가 바뀌면 몇 개 남을까
+
+[재고 미리보기](examples/stock.paca)는 입력한 재고와 증감량으로 결과만 계산합니다. 재고를 저장하거나 변경하지 않습니다. `./paca test examples/stock.paca`로 서버를 띄우기 전에 처리 함수를 시험할 수 있습니다. 웹 SDK를 준비하고 다른 예제 서버를 종료한 뒤 `./paca run examples/stock.paca`를 실행합니다.
+
+```sh
+curl -i http://127.0.0.1:8080/v1/stock/preview \
+  -H 'Content-Type: application/json' \
+  -d '{"current":7,"delta":-2}'
+```
+
+단건 gRPC `stock.v1.Inventory/PreviewStock`도 같은 `previewStock`을 호출합니다.
+
+| 현재 재고 | 증감량 | 결과 | HTTP | gRPC |
+|---:|---:|---|---|---|
+| 7 | -2 | `{"remaining":5}` | 200 | `OK` |
+| -1 | 1 | `InvalidStock` | 400 | `INVALID_ARGUMENT` |
+| 7 | -8 | `InsufficientStock` | 409 | `FAILED_PRECONDITION` |
+| 2147483647 | 1 | `Overflow` | 422 | `OUT_OF_RANGE` |
+
+HTTP 본문에서 `current`나 `delta`가 빠지거나 `i32` 범위를 넘으면 처리 함수를 호출하기 전에 `400 InvalidRequest`를 반환합니다. gRPC의 proto3 스칼라 필드는 생략하면 기본값 0으로 처리합니다.
 
 ## 배포 전 계약 비교
 

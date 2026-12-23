@@ -121,7 +121,7 @@ Cargo 소스 캐시가 생성되지 않았다. 테스트 후 가상 머신 안�
 
 ## 독립 실행형 HTTP·gRPC 클라이언트
 
-[검증용 Go 클라이언트](../tools/probe/main.go)는 Go 1.25.0 표준 라이브러리로 빌드했다. 기본 설정은 `127.0.0.1`의 HTTP 8080, gRPC 9090이다. Python이 없는 Linux 실행 환경으로 옮겨서 쓸 수 있다. 클라이언트는 두 예제에 해당하는 고정 Protobuf 바이트와 비압축 단건 프레임만 알고 있다. 일반 스키마 호환성은 별도의 생성 클라이언트로 검증한다.
+[검증용 Go 클라이언트](../tools/probe/main.go)는 Go 1.25.0 표준 라이브러리로 빌드했다. 기본 설정은 `127.0.0.1`의 HTTP 8080, gRPC 9090이다. Python이 없는 Linux 실행 환경으로 옮겨서 쓸 수 있다. 클라이언트는 상품, 에코, 재고 예제의 Protobuf 필드와 비압축 단건 프레임만 알고 있다. 일반 스키마 호환성은 별도의 생성 클라이언트로 검증한다.
 
 ```sh
 go build -trimpath -o target/probe tools/probe/main.go
@@ -186,3 +186,12 @@ python3 -B tools/check_arithmetic.py target/debug/paca
 - macOS arm64에서 디버그와 릴리스가 각각 1,232건 모두 일치했다. 문법 검사기 두 개의 수락 여부도 1,107개 입력에서 일치했다.
 - [명령행 회귀 시험](../compiler/tests/cli.rs)은 같은 변수를 수정하는 두 인자의 평가 순서, 두 정수 폭의 최솟값을 -1로 나눌 때의 처리와 음수 몫·나머지를 검사한다.
 - macOS arm64와 외부망을 끈 Linux x86-64 가상 머신에서 컴파일러 시험이 각각 62개 통과했고 [정수 예제](../examples/arithmetic.paca)도 두 환경에서 4개 모두 통과했다.
+
+## 재고 미리보기 · 2026-12-23
+
+[재고 계산](../examples/stock.paca)은 현재 수량과 증감을 매 요청에서 받고 결과를 저장하지 않는다. `./paca test examples/stock.paca --release`로 전량 차감과 세 가지 도메인 오류를 검사했다.
+
+- macOS arm64에서 [웹 통신 시험](../tools/check_web.py)으로 동일한 입력 11건을 HTTP와 생성한 Python gRPC 클라이언트에서 대조했다. 재고 부족은 `409`와 `FAILED_PRECONDITION`, 음수 재고는 `400`과 `INVALID_ARGUMENT`, 합의 범위 초과는 `422`와 `OUT_OF_RANGE`였다. 오류 뒤 정상 요청도 성공했다.
+- JSON에서 필드 누락·범위 초과·불리언 등 5건은 `400 InvalidRequest`였다. proto3에서 필드가 모두 생략된 요청의 결과는 0이었다. [Go 클라이언트](../tools/probe/main.go)는 음수의 가변 길이 표현과 값이 0인 응답의 빈 메시지까지 검사했다.
+- `python3 -B tools/check_schemas.py target/debug/paca --external`로 상품·에코·재고 모두 OpenAPI 검사와 `protoc`의 메시지 인코딩·디코딩을 통과했다. 두 파서가 1,573개 입력의 문법 판정에 동의했다.
+- Linux x86-64용 실행 파일 일곱 개를 각각 두 번 빌드했다. 결과가 예제별로 일치했고 모두 정적 PIE였다. 도구와 SDK가 없는 Linux 가상 머신에서 Go 클라이언트로 예제 서버 세 개를 차례로 시험했다. 재고 8건에 대해 양쪽 응답을 대조했고 서버마다 `SIGTERM` 후 종료 상태는 0이었다.

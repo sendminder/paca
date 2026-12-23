@@ -60,9 +60,9 @@ def main():
     parser.add_argument("--web", action="store_true", help="include the prepared Linux web SDK")
     args = parser.parse_args()
     cli = args.compiler.resolve(strict=True)
-    cases = ["hello", "order"]
+    cases = ["hello", "order", "borrow", "arithmetic"]
     if args.web:
-        cases += ["catalog", "echo"]
+        cases += ["catalog", "echo", "stock"]
     with TemporaryDirectory(prefix="paca Linux ") as tmp:
         for name in cases:
             first = build(cli, Path(tmp) / f"first {name}", name)
