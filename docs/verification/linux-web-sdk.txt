@@ -1,0 +1,152 @@
+Linux 7.3.9-0-virt x86_64
+PACA_VM_START
+model name	: QEMU TCG CPU version 2.5+
+1: lo: <LOOPBACK> mtu 65536 qdisc noqueue state DOWN qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+/libgcc.apk: OK
+/python.apk: OK
+Python 3.14.11
+PY_OK
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-musl
+release: 1.100.1
+LLVM version: 23.1.5
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+PACA_MACRO_TEST_OK
+PACA_NATIVE_MANIFEST_OK
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.192
+   Compiling syn v3.0.10
+   Compiling bytes v1.12.2
+   Compiling pin-project-lite v0.2.19
+   Compiling errno v0.3.15
+   Compiling itoa v1.0.19
+   Compiling futures-core v0.3.34
+   Compiling signal-hook-registry v1.4.9
+   Compiling socket2 v0.6.7
+   Compiling mio v1.2.6
+   Compiling http v1.6.0
+   Compiling tokio-macros v2.7.2
+   Compiling tokio v1.55.0
+   Compiling tracing-attributes v0.1.32
+   Compiling tracing-core v0.1.37
+   Compiling futures-sink v0.3.34
+   Compiling tracing v0.1.45
+   Compiling http-body v1.1.0
+   Compiling anyhow v1.0.105
+   Compiling hashbrown v0.17.2
+   Compiling either v1.19.0
+   Compiling serde_core v1.0.230
+   Compiling httparse v1.10.1
+   Compiling tokio-util v0.7.20
+   Compiling equivalent v1.0.3
+   Compiling indexmap v2.15.0
+   Compiling itertools v0.15.0
+   Compiling pin-project-internal v1.2.0
+   Compiling syn v2.0.119
+   Compiling fnv v1.0.7
+   Compiling zmij v1.0.23
+   Compiling atomic-waker v1.1.2
+   Compiling slab v0.4.12
+   Compiling h2 v0.4.21
+   Compiling prost-derive v0.14.6
+   Compiling pin-project v1.2.0
+   Compiling tokio-stream v0.1.19
+   Compiling http-body-util v0.1.5
+   Compiling futures-channel v0.3.34
+   Compiling smallvec v1.16.7
+   Compiling tower-service v0.3.3
+   Compiling serde v1.0.230
+   Compiling percent-encoding v2.3.2
+   Compiling httpdate v1.0.4
+   Compiling tower-layer v0.3.3
+   Compiling serde_json v1.0.157
+   Compiling sync_wrapper v1.0.3
+   Compiling base64 v0.22.1
+   Compiling tonic v0.14.11
+   Compiling hyper v1.13.1
+   Compiling prost v0.14.6
+   Compiling serde_derive v1.0.230
+   Compiling memchr v2.8.4
+   Compiling tonic-prost v0.14.11
+   Compiling hyper-util v0.1.22
+   Compiling paca_web v0.1.0-dev (/sdk/web)
+    Finished `release` profile [optimized] target(s) in 16m 39s
+Web SDK ready in /target/paca-web-sdk
+PACA_NATIVE_SDK_OK
+   Compiling paca v0.1.0-dev (/compiler)
+    Finished `dev` profile [unoptimized] target(s) in 35.44s
+Paca 0.1.0-dev  service stock.v1
+target       x86_64-unknown-linux-musl
+app packages 0
+web SDK      packaged
+  0.1.0-dev  rustc 1.100.1  x86_64-unknown-linux-musl -> x86_64-unknown-linux-musl
+  62 locked packages, 45 target libraries, 5 host macros
+
+Declared listeners (plaintext, no permission enforcement)
+  http 127.0.0.1:8080 (default, PACA_HTTP_PORT)
+    POST /v1/stock/preview -> previewStock
+  grpc 127.0.0.1:9090 (default, PACA_GRPC_PORT)
+    unary /stock.v1.Inventory/PreviewStock -> previewStock
+
+Functions
+  func nextStock(request: &StockRequest) -> i32 fails StockError
+  func previewStock(request: StockRequest) -> StockReply fails StockError
+  func testExactStock() -> bool
+  func rejects(request: StockRequest, expected: StockError) -> bool
+  func testInvalidStock() -> bool
+  func testInsufficientStock() -> bool
+  func testStockOverflow() -> bool
+packaged 62
+ok testExactStock
+ok testInvalidStock
+ok testInsufficientStock
+ok testStockOverflow
+4 passed, 0 failed
+PACA_NATIVE_BUILD_OK
+Paca HTTP listening on 127.0.0.1:8080
+Paca gRPC listening on 127.0.0.1:9090
+POST /v1/echo -> HTTP 200
+/echo.v1.Echo/EchoPayload timeout=3S -> gRPC 0
+PACA_NATIVE_RUN_OK
+Paca HTTP listening on 127.0.0.1:8080
+Paca gRPC listening on 127.0.0.1:9090
+GET /v1/items/7 -> HTTP 200
+GET /v1/items/0 -> HTTP 400
+GET /v1/items/8 -> HTTP 404
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 0
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 3
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 5
+/catalog.v1.Catalog/GetItem timeout=0n -> gRPC 4
+/catalog.v1.Catalog/GetItem timeout=1n -> gRPC 4
+/catalog.v1.Catalog/GetItem timeout=bad -> gRPC 3
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 0
+Paca HTTP listening on 127.0.0.1:8080
+Paca gRPC listening on 127.0.0.1:9090
+POST /v1/stock/preview -> HTTP 200
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 0
+POST /v1/stock/preview -> HTTP 200
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 0
+POST /v1/stock/preview -> HTTP 409
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 9
+POST /v1/stock/preview -> HTTP 400
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 3
+POST /v1/stock/preview -> HTTP 422
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 11
+POST /v1/stock/preview -> HTTP 409
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 9
+POST /v1/stock/preview -> HTTP 200
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 0
+POST /v1/stock/preview -> HTTP 200
+/stock.v1.Inventory/PreviewStock timeout=3S -> gRPC 0
+total 6336
+-rwxr-xr-x    1 0        0          3202232 Dec 23 18:42 catalog
+-rwxr-xr-x    1 0        0          3284344 Dec 23 18:42 stock
+PACA_NATIVE_DEPLOY_OK
+PACA_VM_SUCCESS
+[ 1142.710620] reboot: Restarting system

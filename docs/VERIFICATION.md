@@ -117,7 +117,7 @@ target/debug/paca test examples/checkout.paca
 cargo test --tests --frozen
 ```
 
-Cargo 소스 캐시가 생성되지 않았다. 테스트 후 가상 머신 안에서 564,736바이트의 `app` 하나만 남긴 디렉터리를 `chroot`로 지정해 빈 환경에서 실행했다. 정적 바이너리 하나로 출력 대조에 성공했다. 이 검증은 물리 x86 서버의 부하 측정이나 Linux에서 웹 SDK 자체를 빌드한 결과를 포함하지 않는다.
+Cargo 소스 캐시가 생성되지 않았다. 테스트 후 가상 머신 안에서 564,736바이트의 `app` 하나만 남긴 디렉터리를 `chroot`로 지정해 빈 환경에서 실행했다. 정적 바이너리 하나로 출력 대조에 성공했다. 이 M1 시험은 물리 x86 서버의 부하 측정과 웹 SDK 제작을 포함하지 않았다. Linux 내부의 웹 SDK 빌드는 뒤의 [별도 검증](#linux-내부에서-웹-sdk-빌드)에서 다룬다.
 
 ## 독립 실행형 HTTP·gRPC 클라이언트
 
@@ -228,3 +228,50 @@ python3 -B tools/check_observe.py target/debug/paca --grpc --probe target/probe
 - 처리 128건과 대기 64건을 채운 뒤 회복하는 시험을 두 번 수행했다. `summary` 모드에서 요청별 이벤트 없이 누적 집계가 나왔다. 종료 시점에 HTTP 394건과 gRPC 4건이 응답 결정 397건과 취소 1건으로 나뉘었다. 이 중 처리 슬롯 부족으로 거부한 요청 3건과 기한 만료 1건이 기록됐다. 조회 요청 수는 실행 시점에 따라 달라질 수 있다.
 - `requests` 상태에서 로그 파이프를 읽지 않은 채 `/livez`에 2,048번 요청했다. 전부 200을 받았고 로그를 읽기 전에 서버가 4초 안에 종료됐다. [SDK 단위 시험](../sdk/web/src/observe.rs)은 출력 대기열이 가득 차거나 닫힌 경우 누락 수 증가를 검사했다. 로그 유실 없이 모든 상황을 기록한다는 보장은 없다.
 - macOS에서 교차 빌드한 재고 서버를 Linux x86-64 가상 머신에서 실행했다. HTTP 8건과 gRPC 8건의 종료 집계는 응답 결정 16건, 해당 예제의 의도한 오류 8건이었다. 활성·대기 슬롯, 연결과 관측 이벤트 누락은 모두 0이었다.
+
+## Linux 내부에서 웹 SDK 빌드
+
+2026-12-24 KST에 [225a80a](https://github.com/sendminder/paca/commit/225a80a) 기준으로 SDK를 만드는 단계부터 Linux x86-64 가상 머신 안에서 실행했다. 관측 기능을 추가하기 전의 코드다. [9fbd306](https://github.com/sendminder/paca/commit/9fbd306)의 관측 기능은 위의 교차 빌드로 확인했다.
+
+### 환경과 입력
+
+- QEMU 11.2.0 TCG, vCPU 2개, RAM 3,780 MiB, Alpine Linux 7.3.9-0-virt, `x86_64-unknown-linux-musl`, Rust·Cargo 1.100.1, Python 3.14.11을 사용했다. 가상 머신에 외부 네트워크 장치·디스크·호스트 공유 디렉터리를 연결하지 않았다.
+- 부팅 이미지의 컴파일러, SDK, 예제와 패키징 도구 등 입력 파일 60개가 해당 커밋과 일치했다. SDK 제작에 필요한 레지스트리 인덱스와 `.crate` 파일 62개를 미리 복사했다. 루프백은 빌드 중 끄고 서비스 통신 시험에서만 켰다.
+- 첫 시도에서 빌드용 절차 매크로를 공유 라이브러리로 링크할 때 `rust-lld`가 `libgcc_s`와 `libc`를 찾지 못했다. 가상 머신 안에서 `libgcc_s.so`를 설치된 `libgcc_s.so.1`로 연결하고, 링커 호출에 `-shared`가 있을 때만 `-L/lib -L/usr/lib`를 추가했다. 작은 매크로를 만들고 호출해 확인한 후 SDK를 빌드했다.
+
+### 빌드 순서
+
+아래 명령은 도구와 라이브러리 경로를 준비한 가상 머신 안에서 실행한 주요 단계다. `/cache`에는 사전 준비한 SDK 소스가 있다. `/tmp/empty`는 앱 빌드 직전에 새로 만든 빈 폴더다.
+
+```sh
+export CARGO_NET_OFFLINE=true
+export CARGO_HOME=/cache
+python3 -B tools/sdk_manifest.py > /tmp/list.csv
+cmp /tmp/list.csv sdk/web/COMPONENTS.csv
+./tools/build-web-sdk --offline
+
+mkdir /tmp/empty
+export CARGO_HOME=/tmp/empty
+cargo build --frozen
+target/debug/paca inspect examples/stock.paca --format json --components
+target/debug/paca test examples/stock.paca
+target/debug/paca build examples/catalog.paca --release -o /catalog
+target/debug/paca build examples/stock.paca --release -o /stock
+```
+
+`inspect`에서 앱 패키지는 0개였고 `webSdk.status`는 `packaged`였다. SDK가 제공한 구성품 62개 중 대상용 라이브러리는 45개, 호스트 매크로는 5개였다. 재고 미리보기 처리 함수 시험은 4개 모두 통과했다.
+
+### 실행 결과
+
+두 앱의 빌드가 끝날 때까지 새 `CARGO_HOME`에 `registry/src`가 생기지 않았다. 이어서 루프백을 켜고 [Go 시험 클라이언트](../tools/probe/main.go)로 HTTP 12건과 단건 gRPC 16건의 응답을 확인했다. 아래 숫자는 요청 순서대로 받은 상태 코드다. 잘못된 입력, 재고 부족, 기한 만료 등 의도한 실패도 기대한 응답과 일치했다.
+
+| 예제 | HTTP | gRPC |
+|---|---|---|
+| 에코 | 200 | 0 |
+| 상품 조회 | 200, 400, 404 | 0, 3, 5, 4, 4, 3, 0 |
+| 재고 미리보기 | 200, 200, 409, 400, 422, 409, 200, 200 | 0, 0, 9, 3, 11, 9, 0, 0 |
+
+- `paca run examples/echo.paca`로 시작한 프로세스에 `SIGTERM`을 보내 종료 코드 0을 확인했다. `/tmp`에 `.paca-build-*` 임시 디렉터리가 남지 않았다.
+- 상품과 재고 서버는 `catalog`(3,202,232바이트)와 `stock`(3,284,344바이트) 두 파일만 넣은 `/deploy`에서 각각 `env -i /bin/busybox chroot /deploy "/$name"`으로 실행했다. 서버가 보는 파일 시스템에 Rust, SDK와 Python이 없었다. 클라이언트는 같은 가상 머신의 `chroot` 밖에서 실행했다. 두 서버 모두 `SIGTERM`을 받고 종료 코드 0을 반환했다.
+
+[가상 머신 실행 기록](verification/linux-web-sdk.txt)은 터미널 색상 코드와 줄바꿈을 정리한 출력이다. 이 시험은 오프라인 빌드와 독립 실행을 확인했다. 에뮬레이션에 걸린 시간은 성능 비교에 쓰지 않는다.
