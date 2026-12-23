@@ -283,3 +283,51 @@ func main() {
         assert!(out.stderr.is_empty());
     }
 }
+
+#[test]
+fn test_discovers_named_bool_functions_skips_main_and_runs_after_failures() {
+    let p = Project::new();
+    p.write(include_bytes!("../../examples/checkout.paca"));
+    let out = p.command().args(["test", "main.paca"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout,b"ok testPickupWithoutAddress\nok testAddressNeedsStock\nok testGuestName\n3 passed, 0 failed\n");
+    p.write(
+        r#"func main() { print("must not run") }
+func testing() -> bool { return false }
+func testFirst() -> bool { return false }
+func testSecond() -> bool { return true }"#,
+    );
+    let out = p
+        .command()
+        .args(["test", "main.paca", "--release"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        out.stdout,
+        b"FAILED testFirst\nok testSecond\n1 passed, 1 failed\n"
+    );
+    assert!(out.stderr.is_empty());
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[test]
+fn test_requires_at_least_one_valid_signature_before_invoking_rustc() {
+    let p = Project::new();
+    for src in [
+        "func helper() -> bool { return true }",
+        "func testBad() { print(\"x\") }",
+        "func testBad(input: bool) -> bool { return input }",
+        "enum Error { Bad }\nfunc testBad() -> bool fails Error { fail Error.Bad }",
+    ] {
+        p.write(src);
+        let out = p
+            .command()
+            .args(["test", "main.paca", "--format", "json"])
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&out.stderr).contains(r#""code":"E0209""#));
+    }
+}

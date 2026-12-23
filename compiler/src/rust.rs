@@ -1,5 +1,9 @@
 //! Emit Rust only from a checked module. Paca names and Rust keywords never share a namespace.
-use crate::{Program, ast::*};
+use crate::{
+    Entry, Program,
+    ast::*,
+    diagnostic::{Diagnostic, Result, Span},
+};
 use std::fmt::Write;
 
 impl Type {
@@ -19,7 +23,14 @@ impl Type {
 }
 
 impl Program {
-    pub fn rust_source(&self) -> String {
+    pub fn rust_source(&self, entry: Entry) -> Result<String> {
+        let main = match entry {
+            Entry::Main => {
+                self.require_entry()?;
+                "fn main() { f_main() }\n".into()
+            }
+            Entry::Tests => self.test_harness()?,
+        };
         let mut code = String::from(
             "#![forbid(unsafe_code)]\n#![allow(non_snake_case, dead_code, unused, non_camel_case_types)]\n",
         );
@@ -57,8 +68,54 @@ impl Program {
             self.block(&mut code, &f.body, f.fails.is_some());
             code.push_str("}\n");
         }
-        code.push_str("fn main() { f_main() }\n");
-        code
+        code.push_str(&main);
+        Ok(code)
+    }
+
+    fn test_harness(&self) -> Result<String> {
+        let mut tests = String::new();
+        for f in &self.module.functions {
+            let name = &f.name.text;
+            if !name
+                .strip_prefix("test")
+                .and_then(|s| s.as_bytes().first())
+                .is_some_and(u8::is_ascii_uppercase)
+            {
+                continue;
+            }
+            if !f.params.is_empty() || f.result != Type::Bool || f.fails.is_some() {
+                return Err(Diagnostic::new(
+                    "E0209",
+                    f.name.span,
+                    "테스트는 func testName() -> bool 형식으로 선언하세요.",
+                ));
+            }
+            writeln!(tests, "({name:?}, f_{name}),").unwrap();
+        }
+        if tests.is_empty() {
+            return Err(Diagnostic::new(
+                "E0209",
+                Span::default(),
+                "테스트가 없습니다. func testName() -> bool 함수를 추가하세요.",
+            ));
+        }
+        Ok(format!(
+            r#"fn main() -> std::process::ExitCode {{
+    let tests: &[(&str, fn() -> bool)] = &[{tests}];
+    let mut failed = 0;
+    for (name, test) in tests {{
+        if test() {{
+            println!("ok {{name}}");
+        }} else {{
+            println!("FAILED {{name}}");
+            failed += 1;
+        }}
+    }}
+    println!("{{}} passed, {{}} failed", tests.len() - failed, failed);
+    std::process::ExitCode::from(u8::from(failed != 0))
+}}
+"#
+        ))
     }
 
     fn block(&self, out: &mut String, body: &[Statement], fallible: bool) {

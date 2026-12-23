@@ -19,3 +19,15 @@ func main() {
     }
     print(displayName(None))
 }
+
+func testPickupWithoutAddress() -> bool {
+    return canCheckout(true, true, false)
+}
+
+func testAddressNeedsStock() -> bool {
+    return not canCheckout(false, false, true)
+}
+
+func testGuestName() -> bool {
+    return displayName(None) == "Guest"
+}

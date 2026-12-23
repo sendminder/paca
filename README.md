@@ -37,6 +37,7 @@ python3 tools/check_syntax.py --style examples/*.paca
 ./paca run examples/decision.paca
 ./paca run examples/order.paca
 ./paca run examples/checkout.paca
+./paca test examples/checkout.paca
 ./paca build examples/hello.paca --release -o target/hello
 ./target/hello
 cargo test --frozen
@@ -83,6 +84,18 @@ func canCheckout(inStock: bool, pickup: bool, hasAddress: bool) -> bool {
     return inStock and (pickup or hasAddress)
 }
 ```
+
+### Paca로 테스트 작성하기
+
+테스트 함수 이름은 `test`와 대문자로 시작하는 설명을 붙여 씁니다. 인자 없이 `bool`을 반환합니다. 아래 코드는 [결제 예제](examples/checkout.paca)에서 주소가 있어도 재고가 없으면 결제할 수 없는지 확인합니다.
+
+```paca
+func testAddressNeedsStock() -> bool {
+    return not canCheckout(false, false, true)
+}
+```
+
+`./paca test examples/checkout.paca`는 `main` 호출을 건너뛰고 테스트 세 개를 선언 순서대로 실행합니다. 하나라도 `false`를 반환하면 나머지 테스트까지 실행하고 종료 코드 `1`을 반환합니다. 테스트가 없거나 선언이 잘못되면 `E0209`로 거부합니다.
 
 ### 한 함수에 REST와 gRPC 연결하기
 

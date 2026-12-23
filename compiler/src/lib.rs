@@ -8,6 +8,12 @@ mod rust;
 use diagnostic::{Diagnostic, Result, Span};
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Main,
+    Tests,
+}
+
 #[derive(Debug)]
 pub struct Program {
     module: ast::Module,

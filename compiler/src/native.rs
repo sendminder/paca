@@ -1,5 +1,4 @@
 //! Native build driver. Publish an executable only after the backend succeeds.
-use paca::Program;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::{
@@ -76,10 +75,10 @@ fn verify_destination(input: &Path, output: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn compile(program: &Program, dir: &Scratch, release: bool) -> io::Result<PathBuf> {
+fn compile(program: &str, dir: &Scratch, release: bool) -> io::Result<PathBuf> {
     let source = dir.0.join("program.rs");
     let executable = dir.0.join("program");
-    fs::write(&source, program.rust_source())?;
+    fs::write(&source, program)?;
     let result = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
         .args([
             "--edition=2024",
@@ -117,7 +116,7 @@ fn compile(program: &Program, dir: &Scratch, release: bool) -> io::Result<PathBu
     Ok(executable)
 }
 
-pub fn build(input: &Path, program: &Program, output: &Path, release: bool) -> io::Result<()> {
+pub fn build(input: &Path, program: &str, output: &Path, release: bool) -> io::Result<()> {
     let output = std::path::absolute(output)?;
     verify_destination(input, &output)?;
     let parent = output
@@ -129,7 +128,7 @@ pub fn build(input: &Path, program: &Program, output: &Path, release: bool) -> i
     fs::rename(exe, output)
 }
 
-pub fn run(program: &Program, release: bool) -> io::Result<ExitStatus> {
+pub fn run(program: &str, release: bool) -> io::Result<ExitStatus> {
     let dir = Scratch::new(&std::path::absolute(env::temp_dir())?)?;
     let exe = compile(program, &dir, release)?;
     Command::new(exe).status()

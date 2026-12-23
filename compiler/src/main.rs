@@ -1,6 +1,6 @@
 mod native;
 
-use paca::{MAX_SOURCE_BYTES, check, diagnostic::quote};
+use paca::{Entry, MAX_SOURCE_BYTES, check, diagnostic::quote};
 use std::{
     env,
     ffi::OsString,
@@ -16,6 +16,7 @@ Usage:
   paca check <file.paca> [--syntax-only]
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
+  paca test <file.paca> [--release]
   paca --version
 
 Use --format json to emit structured diagnostics on stderr.";
@@ -26,6 +27,7 @@ enum Action {
     Syntax,
     Build,
     Run,
+    Test,
 }
 
 struct Options {
@@ -52,6 +54,7 @@ fn parse(
         Some("check") => Action::Check,
         Some("build") => Action::Build,
         Some("run") => Action::Run,
+        Some("test") => Action::Test,
         _ => return Err(HELP.into()),
     };
     let (mut source, mut output, mut release) = (None, None, false);
@@ -63,7 +66,9 @@ fn parse(
                 Some("text") => *json = false,
                 _ => return Err("--format requires text or json".into()),
             },
-            Some("--release") if matches!(action, Action::Build | Action::Run) => release = true,
+            Some("--release") if matches!(action, Action::Build | Action::Run | Action::Test) => {
+                release = true
+            }
             Some("-o") if action == Action::Build && output.is_none() => {
                 let path = args.next().ok_or("-o requires a path")?;
                 if path.is_empty() || path.to_string_lossy().starts_with('-') {
@@ -121,21 +126,27 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
             return Ok(ExitCode::FAILURE);
         }
     };
-    if matches!(options.action, Action::Build | Action::Run)
-        && let Err(err) = program.require_entry()
-    {
-        eprintln!("{}", err.render(&filename, &input, *json));
-        return Ok(ExitCode::FAILURE);
-    }
+    let entry = match options.action {
+        Action::Check | Action::Syntax => return Ok(ExitCode::SUCCESS),
+        Action::Test => Entry::Tests,
+        Action::Run | Action::Build => Entry::Main,
+    };
+    let source = match program.rust_source(entry) {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("{}", err.render(&filename, &input, *json));
+            return Ok(ExitCode::FAILURE);
+        }
+    };
     match options.action {
-        Action::Check | Action::Syntax => {}
+        Action::Check | Action::Syntax => unreachable!(),
         Action::Build => {
             let output = options.output.unwrap_or_else(|| path.with_extension(""));
-            native::build(path, &program, &output, options.release)
+            native::build(path, &source, &output, options.release)
                 .map_err(|e| format!("{}: {e}", output.display()))?;
         }
-        Action::Run => {
-            let status = native::run(&program, options.release).map_err(|e| e.to_string())?;
+        Action::Run | Action::Test => {
+            let status = native::run(&source, options.release).map_err(|e| e.to_string())?;
             return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
         }
     }
