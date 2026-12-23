@@ -14,6 +14,8 @@ Paca의 `service` 선언을 로컬에서 실행할 때 쓰는 선택 구성품�
 
 표준 오류에 두 수신 주소를 표시한다. 기본 HTTP 포트는 8080, gRPC 포트는 9090이다. `PACA_HTTP_PORT=0 PACA_GRPC_PORT=0 ./target/catalog`로 실행하면 운영체제가 사용 가능한 포트를 선택한다. 선언에 없는 프로토콜의 포트는 열지 않는다. `SIGINT` 또는 `SIGTERM`으로 종료한다.
 
+Unix에서 `paca run`으로 웹 서비스를 실행하면 컴파일러의 프로세스가 서버로 교체된다. 주소가 출력된 후 실행 명령의 PID로 종료 신호를 보낼 수 있다. 이때 서버는 임시 실행 파일과 전용 폴더를 이미 정리한 상태다. `paca build`로 저장한 실행 파일은 종료 후에도 남는다.
+
 초기 앱 빌드는 `rustc`와 시스템 링커를 사용한다. SDK를 다시 컴파일하지 않는다. 컴파일러는 `target/paca-web-sdk`에서 필요한 라이브러리와 매크로를 찾는다. SDK를 옮겼다면 `PACA_WEB_SDK`에 신뢰하는 SDK 디렉터리의 절대 경로를 지정한다. SDK도 같은 Rust 버전과 대상 환경에서 빌드해야 한다. Cargo 캐시에 구성품을 보관했다면 `./tools/build-web-sdk --offline`으로 SDK 자체를 다시 만들 수 있다.
 
 ## 요청 규칙

@@ -35,12 +35,21 @@ impl Target {
     }
 }
 
+enum Invocation {
+    Build(Target),
+    Run,
+}
+
 fn compile(
     program: &paca::NativeCode,
     dir: &Scratch,
     release: bool,
-    target: Target,
+    invocation: Invocation,
 ) -> io::Result<PathBuf> {
+    let target = match invocation {
+        Invocation::Build(target) => target,
+        Invocation::Run => Target::Host,
+    };
     let source = dir.0.join("program.rs");
     let executable = dir.0.join("program");
     fs::write(&source, &program.source)?;
@@ -72,6 +81,13 @@ fn compile(
     }
     if program.web {
         let sdk = crate::sdk::resolve(target)?.for_build(target)?;
+        #[cfg(unix)]
+        if matches!(invocation, Invocation::Run) {
+            compiler
+                .arg("--cfg")
+                .arg("paca_temporary_service")
+                .env("PACA_SCRATCH_NAME", dir.0.file_name().unwrap());
+        }
         let mut library = std::ffi::OsString::from("paca_web=");
         library.push(sdk.join("libpaca_web.rlib"));
         let mut deps = std::ffi::OsString::from("dependency=");
@@ -128,13 +144,24 @@ pub fn build(
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "출력 경로가 필요합니다."))?;
     let dir = Scratch::new(parent)?;
-    let exe = compile(program, &dir, release, target)?;
+    let exe = compile(program, &dir, release, Invocation::Build(target))?;
     verify_destination(input, &output)?;
     fs::rename(exe, output)
 }
 
 pub fn run(program: &paca::NativeCode, release: bool) -> io::Result<ExitStatus> {
     let dir = Scratch::new(&std::path::absolute(env::temp_dir())?)?;
-    let exe = compile(program, &dir, release, Target::Host)?;
+    let exe = compile(program, &dir, release, Invocation::Run)?;
+    #[cfg(unix)]
+    if program.web {
+        // A supervisor must be able to terminate the server by the CLI's PID.
+        // On success exec never returns. The temporary service unlinks the
+        // remaining executable on startup, before announcing any listener.
+        use std::os::unix::process::CommandExt;
+        fs::remove_file(dir.0.join("program.rs"))?;
+        return Err(Command::new(exe).exec());
+    }
+    // Keep the directory alive through startup. On macOS removing an
+    // executable just after spawn can race the loader.
     Command::new(exe).status()
 }

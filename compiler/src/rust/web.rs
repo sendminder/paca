@@ -32,7 +32,29 @@ impl Program {
 
     pub(super) fn server_main(&self) -> String {
         let mut code = String::from(
-            "fn main() -> std::process::ExitCode {\nlet mut http=Vec::new();\nlet mut rpc=Vec::new();\n",
+            r#"fn main() -> std::process::ExitCode {
+#[cfg(paca_temporary_service)]
+{
+    fn release_scratch() -> std::io::Result<()> {
+        let exe = std::env::current_exe()?;
+        let dir = exe.parent().ok_or_else(|| std::io::Error::other("missing run directory"))?;
+        let name = env!("PACA_SCRATCH_NAME");
+        if !name.starts_with(&format!(".paca-build-{}-", std::process::id()))
+            || dir.file_name() != Some(std::ffi::OsStr::new(name))
+            || exe.file_name() != Some(std::ffi::OsStr::new("program")) {
+            return Err(std::io::Error::other("unexpected run directory"));
+        }
+        std::fs::remove_file(&exe)?;
+        std::fs::remove_dir(dir)
+    }
+    if let Err(e) = release_scratch() {
+        eprintln!("Paca run: {e}");
+        return std::process::ExitCode::FAILURE;
+    }
+}
+let mut http=Vec::new();
+let mut rpc=Vec::new();
+"#,
         );
         let package = self
             .contract

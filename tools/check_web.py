@@ -13,23 +13,28 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def read_addresses(proc, protocols, label="Paca", timeout=10):
+    addresses = {}
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stderr, selectors.EVENT_READ)
+        for name in protocols:
+            if not selector.select(timeout=timeout):
+                raise TimeoutError(f"waiting for {name} listener")
+            line = proc.stderr.readline().decode().strip()
+            match = re.fullmatch(rf"{label} {name} listening on (127\.0\.0\.1:\d+)", line)
+            if not match:
+                raise RuntimeError(f"unexpected server output: {line!r}")
+            addresses[name] = match[1]
+    return addresses
+
+
 @contextmanager
 def server(exe, protocols=("HTTP", "gRPC"), prefix=(), label="Paca", with_pid=False):
     env = {"PACA_HTTP_PORT": "0", "PACA_GRPC_PORT": "0"}
     proc = subprocess.Popen([*prefix, exe], cwd=exe.parent, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, bufsize=0)
     try:
-        addresses = {}
-        with selectors.DefaultSelector() as selector:
-            selector.register(proc.stderr, selectors.EVENT_READ)
-            for name in protocols:
-                if not selector.select(timeout=10):
-                    raise TimeoutError(f"waiting for {name} listener")
-                line = proc.stderr.readline().decode().strip()
-                match = re.fullmatch(rf"{label} {name} listening on (127\.0\.0\.1:\d+)", line)
-                if not match:
-                    raise RuntimeError(f"unexpected server output: {line!r}")
-                addresses[name] = match[1]
+        addresses = read_addresses(proc, protocols, label)
         yield (addresses, proc.pid) if with_pid else addresses
     finally:
         proc.terminate()

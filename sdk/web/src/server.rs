@@ -189,17 +189,21 @@ async fn accept(socket: &Option<TcpListener>) -> io::Result<TcpStream> {
 }
 
 #[cfg(unix)]
-async fn stop_signal() -> io::Result<()> {
+fn stop_signal() -> io::Result<impl Future<Output = io::Result<()>>> {
     use tokio::signal::unix::{SignalKind, signal};
+    // Register before publishing listener addresses. An async fn would do
+    // this only when polled, racing supervisors that stop a newly ready app.
     let mut term = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    tokio::select! { _=term.recv()=>{}, _=interrupt.recv()=>{} }
-    Ok(())
+    Ok(async move {
+        tokio::select! { _=term.recv()=>{}, _=interrupt.recv()=>{} }
+        Ok(())
+    })
 }
 
 #[cfg(not(unix))]
-async fn stop_signal() -> io::Result<()> {
-    tokio::signal::ctrl_c().await
+fn stop_signal() -> io::Result<impl Future<Output = io::Result<()>>> {
+    Ok(tokio::signal::ctrl_c())
 }
 
 async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
@@ -213,7 +217,7 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
         draining: watch::channel(false).0,
     });
     let mut tasks = JoinSet::new();
-    let stop = stop_signal();
+    let stop = stop_signal()?;
     tokio::pin!(stop);
     for (name, socket) in [("HTTP", &http_socket), ("gRPC", &grpc_socket)] {
         if let Some(listener) = socket {

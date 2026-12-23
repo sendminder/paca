@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from check_web import ROOT, request, server
+from check_web import ROOT, read_addresses, request, server
 
 ACTIVE = 128
 WAITING = 64
@@ -195,6 +195,41 @@ def check_drain(address, pid):
         print("Closed the listener and finished the accepted request on SIGTERM")
 
 
+def check_cli_shutdown(compiler, temp, release):
+    # Send the signal only to the original CLI PID. An orphaned service
+    # would otherwise keep the pipes and ports open after the CLI exited.
+    flags = ["--release"] if release else []
+    env = dict(os.environ, PACA_HTTP_PORT="0", PACA_GRPC_PORT="0", TMPDIR=str(temp))
+    proc = subprocess.Popen([compiler, "run", "examples/echo.paca", *flags], cwd=ROOT,
+                            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True, bufsize=0)
+    try:
+        addresses = read_addresses(proc, ["HTTP", "gRPC"], timeout=60)
+        if release:
+            check_drain(addresses["HTTP"], proc.pid)
+        else:
+            os.kill(proc.pid, signal.SIGINT)
+        out, err = proc.communicate(timeout=12)
+        assert proc.returncode == 0 and not out and not err, (proc.returncode, out, err)
+        assert not list(temp.glob(".paca-build-*")), "run left a private build directory"
+        for address in addresses.values():
+            try:
+                with closing(connect(address)):
+                    raise AssertionError(f"{address} still listening after CLI exit")
+            except ConnectionRefusedError:
+                pass
+        print(f"paca run {'release' if release else 'debug'} stopped by PID with no scratch files")
+    except BaseException:
+        # The group is private to this test. On a regression the CLI may
+        # already have exited while its former child is still running.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate(timeout=3)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
@@ -204,8 +239,12 @@ def main():
     if not __debug__:
         parser.error("run Python without -O to enable assertions")
     with TemporaryDirectory(prefix="paca runtime ") as tmp:
+        compiler = args.compiler.resolve(strict=True)
+        if os.name == "posix":
+            for release in (False, True):
+                check_cli_shutdown(compiler, Path(tmp).resolve(), release)
         exe = Path(tmp) / "echo"
-        subprocess.run([args.compiler.resolve(strict=True), "build", ROOT / "examples/echo.paca",
+        subprocess.run([compiler, "build", ROOT / "examples/echo.paca",
                         "--release", "-o", exe], check=True)
         with server(exe, with_pid=True) as (address, pid), ExitStack() as stack:
             check_stalled_connections(address)
