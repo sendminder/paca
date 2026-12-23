@@ -1,0 +1,186 @@
+"""Verify bounded admission, cancellation, timeouts and shutdown on a private Paca server."""
+import argparse
+from contextlib import ExitStack, closing
+import http.client
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+
+from check_web import ROOT, request, server
+
+ACTIVE = 128
+WAITING = 64
+PAYLOAD = b'{"text":"ok","sequence":"7","active":true,"data":"AP8B"}'
+POST = (b"POST /v1/echo HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n"
+        b"Connection: close\r\nContent-Type: application/json\r\nContent-Length: "
+        + str(len(PAYLOAD)).encode() + b"\r\n\r\n")
+PROTO = b"\x0a\x02ok"
+
+
+def connect(address):
+    host, port = address.split(":")
+    if host != "127.0.0.1":
+        raise ValueError("runtime checks only use loopback")
+    return socket.create_connection((host, int(port)), timeout=1)
+
+
+def start(stack, address):
+    sock = stack.enter_context(connect(address))
+    sock.sendall(POST)
+    return sock
+
+
+def expect_continue(sock):
+    # Hyper sends this only when the server starts polling the request body.
+    expected = b"HTTP/1.1 100 Continue\r\n\r\n"
+    data = b""
+    while len(data) < len(expected):
+        part = sock.recv(len(expected) - len(data))
+        if not part:
+            break
+        data += part
+    if data != expected:
+        raise AssertionError(f"expected active HTTP request, got {data!r}")
+
+
+def finish(sock, status=200):
+    if status == 200:
+        sock.sendall(PAYLOAD)
+    with http.client.HTTPResponse(sock) as resp:
+        resp.begin()
+        data = json.loads(resp.read())
+        assert resp.status == status, (status, resp.status, data)
+        if status == 200:
+            assert data == json.loads(PAYLOAD)
+        else:
+            assert data["code"] == "RequestTimeout"
+
+
+def readiness(address, status):
+    until = time.monotonic() + 0.6
+    while True:
+        actual, _, body = request(address, "/readyz")
+        if actual == status:
+            if status == 503:
+                assert body["code"] == "NotReady", body
+            else:
+                assert body == {"ok": True}, body
+            return
+        if time.monotonic() >= until:
+            raise AssertionError(f"expected /readyz {status}, got {actual} {body}")
+        time.sleep(0.005)
+
+
+def overflow(address, call, probe):
+    http = address["HTTP"]
+    with ExitStack() as stack:
+        started = time.monotonic()
+        active = [start(stack, http) for _ in range(ACTIVE)]
+        for sock in active:
+            expect_continue(sock)
+        if probe:
+            subprocess.run([probe, "-grpc", address["gRPC"].split(":")[1], "queued"],
+                           check=True, timeout=2)
+        queued = [start(stack, http) for _ in range(WAITING-1)]
+        if call:
+            # The final place is taken by gRPC. Readiness is our admission barrier.
+            pending = call.future(PROTO, timeout=2)
+            readiness(http, 503)
+            assert not pending.done() and pending.cancel()
+            readiness(http, 200)
+        queued.append(start(stack, http))
+        readiness(http, 503)
+        assert request(http, "/livez") == (200, "application/json", {"ok": True})
+        status, _, problem = request(http, "/v1/echo", method="POST", body=PAYLOAD,
+                                     headers={"Content-Type": "application/json"})
+        assert status == 503 and problem["code"] == "Busy", (status, problem)
+        if call:
+            import grpc
+            try:
+                call(PROTO, timeout=1)
+            except grpc.RpcError as exc:
+                assert exc.code() == grpc.StatusCode.RESOURCE_EXHAUSTED and exc.details() == "Busy", exc
+            else:
+                raise AssertionError("queued RPC exceeded the admission limit")
+        assert time.monotonic() - started < 2.5, "server timeout could have freed a slot"
+        for sock in active:
+            sock.close()
+        for sock in queued:
+            expect_continue(sock)
+            finish(sock)
+        readiness(http, 200)
+        if call:
+            assert call(PROTO, timeout=1) == PROTO
+        label = "HTTP + gRPC cancellation" if call else "HTTP"
+        print(f"{label} recovered after {ACTIVE} in flight and {WAITING} queued", flush=True)
+
+
+def check_timeout(address):
+    with ExitStack() as stack:
+        sock = start(stack, address)
+        expect_continue(sock)
+        sock.settimeout(5)
+        started = time.monotonic()
+        finish(sock, 408)
+        elapsed = time.monotonic() - started
+        assert 2.5 <= elapsed < 5, elapsed
+    readiness(address, 200)
+    print(f"Incomplete body timed out after {elapsed:.2f}s and the next request succeeded")
+
+
+def check_drain(address, pid):
+    with ExitStack() as stack:
+        sock = start(stack, address)
+        expect_continue(sock)
+        os.kill(pid, signal.SIGTERM)
+        until = time.monotonic() + 1
+        while True:
+            try:
+                with closing(connect(address)):
+                    pass
+            except ConnectionRefusedError:
+                break
+            if time.monotonic() >= until:
+                raise AssertionError("listener was not closed")
+            time.sleep(0.005)
+        finish(sock)
+        print("Closed the listener and finished the accepted request on SIGTERM")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("compiler", type=Path)
+    parser.add_argument("--grpc", action="store_true", help="also test cancellation with grpcio")
+    parser.add_argument("--probe", type=Path, help="also test server-side gRPC queue deadlines")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("run Python without -O to enable assertions")
+    with TemporaryDirectory(prefix="paca runtime ") as tmp:
+        exe = Path(tmp) / "echo"
+        subprocess.run([args.compiler.resolve(strict=True), "build", ROOT / "examples/echo.paca",
+                        "--release", "-o", exe], check=True)
+        with server(exe, with_pid=True) as (address, pid), ExitStack() as stack:
+            # Run the standalone H2 probe before grpcio creates its background threads.
+            if args.probe:
+                overflow(address, None, args.probe.resolve(strict=True))
+            call = None
+            if args.grpc:
+                import grpc
+                channel = stack.enter_context(grpc.insecure_channel(address["gRPC"]))
+                grpc.channel_ready_future(channel).result(timeout=3)
+                call = channel.unary_unary("/echo.v1.Echo/EchoPayload")
+                assert call(PROTO, timeout=1) == PROTO
+            for _ in range(2):
+                overflow(address, call, None)
+            check_timeout(address["HTTP"])
+            check_drain(address["HTTP"], pid)
+    print("Clean shutdown OK")
+
+
+if __name__ == "__main__":
+    main()

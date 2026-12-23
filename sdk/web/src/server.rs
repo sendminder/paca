@@ -11,7 +11,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
     sync::{Semaphore, watch},
     task::JoinSet,
-    time::timeout,
+    time::{Instant, timeout, timeout_at},
 };
 use tonic::Status;
 
@@ -31,6 +31,7 @@ struct Server {
 
 impl Server {
     async fn handle(&self, req: IncomingRequest, grpc: bool) -> Reply {
+        let started = Instant::now();
         let busy = || {
             if grpc {
                 Status::resource_exhausted("Busy").into_http()
@@ -45,9 +46,6 @@ impl Server {
                 http::problem(408, "RequestTimeout")
             }
         };
-        if *self.draining.borrow() {
-            return busy();
-        }
         let headers = req
             .headers()
             .iter()
@@ -60,6 +58,20 @@ impl Server {
                 http::problem(431, "HeadersTooLarge")
             };
         }
+        // A saturated handler pool must not prevent liveness checks.
+        let draining = *self.draining.borrow();
+        if !grpc
+            && req.method() == hyper::Method::GET
+            && let Some(reply) = http::health(
+                req.uri().path(),
+                !draining && self.admitted.available_permits() > 0,
+            )
+        {
+            return reply;
+        }
+        if draining {
+            return busy();
+        }
         let budget = if grpc && let Some(header) = req.headers().get("grpc-timeout") {
             let Some(requested) = rpc::timeout(header.as_bytes()) else {
                 return Status::invalid_argument("InvalidTimeout").into_http();
@@ -68,7 +80,8 @@ impl Server {
         } else {
             TIMEOUT
         };
-        if budget.is_zero() {
+        let deadline = started + budget;
+        if Instant::now() >= deadline {
             return expired();
         }
         let Ok(_admitted) = self.admitted.try_acquire() else {
@@ -78,13 +91,19 @@ impl Server {
             let Ok(_slot) = self.active.acquire().await else {
                 return busy();
             };
+            if Instant::now() >= deadline {
+                return expired();
+            }
             if grpc {
                 rpc::dispatch(req, &self.grpc).await
             } else {
                 http::dispatch(req, &self.http).await
             }
         };
-        timeout(budget, work).await.unwrap_or_else(|_| expired())
+        match timeout_at(deadline, work).await {
+            Ok(reply) if Instant::now() < deadline => reply,
+            _ => expired(),
+        }
     }
 
     async fn connection(self: Arc<Self>, stream: TcpStream, grpc: bool) {

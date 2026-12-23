@@ -24,6 +24,7 @@ GET /v1/items/8 -> HTTP 404
 /catalog.v1.Catalog/GetItem timeout=3S -> gRPC 3
 /catalog.v1.Catalog/GetItem timeout=3S -> gRPC 5
 /catalog.v1.Catalog/GetItem timeout=0n -> gRPC 4
+/catalog.v1.Catalog/GetItem timeout=1n -> gRPC 4
 /catalog.v1.Catalog/GetItem timeout=bad -> gRPC 3
 /catalog.v1.Catalog/GetItem timeout=3S -> gRPC 0
 PACA_VM_HTTP_OK
@@ -33,4 +34,4 @@ POST /v1/echo -> HTTP 200
 /echo.v1.Echo/EchoPayload timeout=3S -> gRPC 0
 PACA_VM_PROBE_OK
 PACA_VM_SUCCESS
-[    2.530161] reboot: Restarting system
+[    2.586819] reboot: Restarting system

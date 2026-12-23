@@ -106,7 +106,7 @@ func main() {
 	gp := flag.Int("grpc", 9090, "gRPC loopback port")
 	flag.Parse()
 	if *hp < 1 || *hp > 65535 || *gp < 1 || *gp > 65535 || flag.NArg() != 1 {
-		log.Fatal("usage: probe [-http port] [-grpc port] catalog|echo")
+		log.Fatal("usage: probe [-http port] [-grpc port] catalog|echo|queued")
 	}
 	h, g := client(false), client(true)
 	defer h.CloseIdleConnections()
@@ -124,14 +124,19 @@ func main() {
 		unary(g, path, nil, nil, "3S", "3")
 		unary(g, path, []byte{8, 8}, nil, "3S", "5")
 		unary(g, path, []byte{8, 7}, nil, "0n", "4")
+		unary(g, path, []byte{8, 7}, nil, "1n", "4")
 		unary(g, path, []byte{8, 7}, nil, "bad", "3")
 		unary(g, path, []byte{8, 7}, item, "3S", "0")
+	case "queued":
+		// The runtime test holds all active permits. Our transport timeout
+		// is deliberately longer than the deadline signalled to the server.
+		unary(g, rpc+"/echo.v1.Echo/EchoPayload", []byte{10, 2, 'o', 'k'}, nil, "80m", "4")
 	case "echo":
 		const body = `{"text":"paca","sequence":"7","active":true,"data":"AP8B"}`
 		rest(h, base+"/v1/echo", "POST", body, 200, body)
 		msg := []byte{10, 4, 'p', 'a', 'c', 'a', 16, 7, 24, 1, 34, 3, 0, 255, 1}
 		unary(g, rpc+"/echo.v1.Echo/EchoPayload", msg, msg, "3S", "0")
 	default:
-		log.Fatal("choose catalog or echo")
+		log.Fatal("choose catalog, echo or queued")
 	}
 }

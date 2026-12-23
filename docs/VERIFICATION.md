@@ -134,3 +134,25 @@ Linux x86-64 가상 머신에서 상품 서버를 시작한 뒤 `./probe-linux c
 - 상품 7·0·8의 HTTP 상태가 차례로 200·400·404였고 gRPC 최종 상태는 0·3·5였다. 응답의 미디어 타입과 HTTP 버전을 대조했다.
 - 유효한 상품 번호 7에 `grpc-timeout: 0n`을 지정하면 `DEADLINE_EXCEEDED`, 단위가 잘못된 `bad`를 보내면 `INVALID_ARGUMENT`였다. 이후 정상 요청은 `OK`였다.
 - 에코 서버에서 HTTP JSON과 gRPC Protobuf에 보낸 값이 돌아왔다. 두 서버 모두 종료 신호 후 상태 0으로 끝났다.
+
+## 포화, 기한, 취소와 종료 · 2026-12-23
+
+macOS arm64에서 [자원 시험](../tools/check_runtime.py)이 자체 에코 서버를 임시 포트로 실행했다. 기본 HTTP 시험은 Python 표준 라이브러리만 필요하다. 아래 실행에는 `grpcio`와 독립 기한 시험용 Go 클라이언트도 사용했다.
+
+```sh
+cargo build --frozen
+./tools/build-web-sdk --offline
+go build -trimpath -o target/probe tools/probe/main.go
+python3 -B tools/check_runtime.py target/debug/paca --grpc --probe target/probe
+```
+
+| 시험 | 관측 결과 |
+|---|---|
+| 활성 128건, 대기 64건 | 추가 HTTP 요청은 503 `Busy`, gRPC는 `RESOURCE_EXHAUSTED` |
+| 대기 중인 요청의 기한 | 클라이언트 전송 제한 6초와 분리해 서버에 80ms를 지정했다. gRPC 최종 상태는 `DEADLINE_EXCEEDED` |
+| 대기 취소 | 마지막 대기 자리를 차지한 gRPC 호출을 취소하자 처리 중인 128건을 유지한 상태에서 `/readyz`가 503에서 200으로 회복 |
+| 요청 슬롯 회수 | 처리 중인 연결을 닫자 대기 64건이 모두 HTTP 200과 원래 JSON을 반환했다. 다음 gRPC 호출도 성공 |
+| 느린 본문 | `100 Continue` 후 본문을 보내지 않자 약 3초 후 408 `RequestTimeout`. 다음 준비 확인은 200 |
+| 정상 종료 | 이미 접수한 요청의 본문을 보내기 전에 `SIGTERM`을 보냈다. 리스너가 닫힌 뒤 그 요청을 완료하고 200과 종료 상태 0을 확인 |
+
+수정 전에는 대기열이 가득 차면 `/livez`와 `/readyz`가 모두 503 `Busy`였다. 수정 후에는 두 확인 경로가 작업 대기열을 사용하지 않아 `/livez`는 200, `/readyz`는 503 `NotReady`였다. TCP 연결 상한까지 도달하면 새로운 연결은 거부될 수 있다. 대기 취소와 포화 복구는 같은 서버에서 두 번 반복했다. 이 시험은 이미 실행 중인 동기 함수의 강제 중단이나 장시간 메모리 안정성을 검증하지 않는다.

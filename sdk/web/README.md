@@ -20,7 +20,7 @@ Paca의 `service` 선언을 로컬에서 실행할 때 쓰는 선택 구성품�
 
 - HTTP/1.1은 [Hyper](https://docs.rs/hyper/), HTTP/2의 단건 gRPC는 Hyper와 [tonic](https://docs.rs/tonic/)을 사용한다. [Prost](https://docs.rs/prost/)가 바이너리 메시지를 읽고 쓴다.
 - `GET`은 각 필드를 경로 구간에서 한 번씩 읽는다. `POST`는 `application/json` 객체 하나를 받는다. 선언하지 않은 필드와 누락된 필드를 거부한다. JSON의 `i64`는 십진 문자열, `bytes`는 표준 Base64 문자열이다.
-- `/livez`와 `/readyz`는 HTTP 수신 시 사용할 수 있다. 경로에 변수가 아닌 고정 문자열을 쓰거나 `{id}`처럼 필드 한 개를 구간 전체에 지정한다.
+- HTTP 경로는 고정 문자열을 쓰거나 `{id}`처럼 필드 한 개를 구간 전체에 지정한다. `GET /livez`는 처리 대기열과 별도로 200을 반환한다. `GET /readyz`는 요청을 받을 자리가 있으면 200, 대기열이 찼거나 종료 중이면 503 `NotReady`를 반환한다. 두 확인 요청도 TCP 연결과 헤더 한도의 적용을 받는다.
 - 명시적으로 매핑한 실패는 HTTP에서 `application/problem+json`, gRPC에서 지정한 상태와 오류 항목 이름으로 전송한다. gRPC는 압축하지 않은 메시지 한 개를 받는다.
 - 요청 본문과 단건 메시지의 상한은 각각 1 MiB다. 활성 요청은 최대 128개, 대기는 64개다. 대기와 본문 수신에는 최대 3초를 허용하고 더 짧은 `grpc-timeout`을 우선한다. 종료 신호를 받으면 리스너를 닫고 최대 10초간 진행 중인 연결을 정리한다.
 
@@ -43,9 +43,12 @@ python3 -B tools/check_linux.py target/debug/paca --web
 cargo test --frozen --manifest-path sdk/web/Cargo.toml --target-dir target/web-sdk --release
 python3 -B tools/check_web.py target/debug/paca
 python3 -B tools/check_web.py target/debug/paca --grpc --release
+python3 -B tools/check_runtime.py target/debug/paca
 ```
 
 [통신 시험](../../tools/check_web.py)은 새 서버에 임시 포트를 할당하고 HTTP 결과를 확인한 뒤 종료한다. `--grpc`는 생성된 `.proto`로 독립 Python 클라이언트를 만든다. 그 경우에만 검증 환경에 `grpcio`와 `grpcio-tools`가 필요하다. 프로덕션 앱에는 Python과 검증 도구를 함께 배포하지 않는다.
+
+[자원과 종료 시험](../../tools/check_runtime.py)은 자체 에코 서버의 처리 슬롯 128개와 대기열 64개를 채운 뒤 초과 요청 거부, 연결 종료 후 복구, 본문 수신 제한과 정상 종료를 검사한다. `--grpc`에 필요한 패키지는 `grpcio`다. `--probe`로 [별도 클라이언트](../../tools/probe/main.go)를 지정하면 대기 중인 요청에 서버가 적용하는 기한도 확인한다. [검증 기록](../../docs/VERIFICATION.md)에 실행 명령과 한계가 있다.
 
 [잠금 파일](Cargo.lock)과 [구성품 목록](COMPONENTS.csv)은 전체 SDK 빌드 그래프를 기록한다. 목록에는 대상 OS별 구성품, 컴파일 중 실행되는 빌드 스크립트와 절차 매크로가 포함된다. Python 3.11 이상에서 `python3 tools/sdk_manifest.py`로 재생성할 수 있다. 버전과 체크섬 기록만으로 개별 구성품의 안전성이나 재배포 조건이 입증되지는 않는다.
 

@@ -163,15 +163,20 @@ async fn read(req: IncomingRequest) -> Result<Bytes, Failure> {
     Ok(body.to_bytes())
 }
 
-pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Reply {
-    let path = req.uri().path();
-    if req.method() == Method::GET && matches!(path, "/livez" | "/readyz") {
-        return response(
+pub(crate) fn health(path: &str, ready: bool) -> Option<Reply> {
+    match path {
+        "/readyz" if !ready => Some(problem(503, "NotReady")),
+        "/livez" | "/readyz" => Some(response(
             StatusCode::OK,
             "application/json",
             br#"{"ok":true}"#.to_vec(),
-        );
+        )),
+        _ => None,
     }
+}
+
+pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Reply {
+    let path = req.uri().path();
     let mut allowed = Vec::new();
     for route in routes {
         let params = match matches_path(route.path, path) {
@@ -226,6 +231,25 @@ mod tests {
         ] {
             assert_eq!(parse(invalid).unwrap_err().http, 400);
         }
+    }
+
+    #[test]
+    fn liveness_survives_a_full_queue_and_readiness_recovers() {
+        for ready in [true, false, true] {
+            let live = health("/livez", ready).unwrap();
+            assert_eq!(live.status(), StatusCode::OK);
+            let probe = health("/readyz", ready).unwrap();
+            assert_eq!(
+                probe.status(),
+                if ready {
+                    StatusCode::OK
+                } else {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+            );
+            assert_eq!(probe.headers()[header::CACHE_CONTROL], "no-store");
+        }
+        assert!(health("/livez/details", false).is_none());
     }
 
     #[test]
