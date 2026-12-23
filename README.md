@@ -4,7 +4,7 @@ A simple, fast language for AI.
 
 Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래밍 언어입니다. 하나의 함수로 REST와 gRPC 요청을 처리하고, 앱에 외부 패키지를 추가하지 않고도 네이티브 실행 파일 하나로 배포하는 것이 목표입니다.
 
-**문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
+**문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
 [첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 OpenAPI와 Protobuf 스키마를 생성할 수 있습니다. [상품 서비스](examples/catalog.paca)는 실행 파일 하나로 로컬 REST와 단건 gRPC 요청을 처리합니다.
 

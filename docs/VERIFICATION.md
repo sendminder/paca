@@ -1,0 +1,50 @@
+# Paca 실행 검증 기록
+
+검증은 저장소 루트에서 수행한다. 개발 목표와 통과 조건은 [통합 개발 문서](DEVELOPMENT_PLAN.md)에서 관리한다. 아래 기록은 시험한 환경에 한정한다.
+
+## macOS arm64 · 2026-12-23
+
+- 기준 코드는 [로컬 서비스 구현](https://github.com/sendminder/paca/commit/4f3147f)이다.
+- 호스트는 macOS 15.0.1 arm64, 도구는 rustc 1.100.1, Cargo 1.100.1, Apple Clang 16.0.0이다.
+- Rust 컴파일러 작업 공간의 `cargo tree --frozen`은 `paca` 한 개다. 선택형 웹 SDK의 전체 패키지 그래프는 [별도 목록](../sdk/web/COMPONENTS.csv)에 있다.
+
+### 빈 캐시와 네트워크 차단
+
+```sh
+python3 -B tools/check_offline.py
+./tools/build-web-sdk
+python3 -B tools/check_offline.py --web
+```
+
+[격리 시험](../tools/check_offline.py)은 임시 디렉터리에 컴파일러 소스와 예제를 복사한다. 새 `HOME`과 빈 `CARGO_HOME`을 만들고 준비된 Rust 도구와 링커를 사용한다. `--web`을 지정하면 미리 준비한 웹 SDK의 링크 입력을 별도로 복사한다. SDK를 처음 내려받는 과정은 오프라인 빌드 범위에 포함되지 않는다.
+
+macOS에서는 `sandbox-exec`로 네트워크를 차단하고 루프백 바인드가 실제로 거부되는지 먼저 확인했다. 기존 Cargo 패키지 디렉터리와 저장소 빌드 결과에 대한 읽기도 차단했다. 새 컴파일러와 일반 앱, 웹 앱을 빌드하고 테스트 바이너리를 실행했다. 패키지 소스 캐시가 새로 생성되지 않았다.
+
+| 시험 | 관측 결과 |
+|---|---|
+| `hello.paca` 검사와 릴리스 빌드 | 종료 상태 0 |
+| 도구와 저장소에 대한 읽기를 차단하고 프로그램 실행 | 표준 출력 `Hello, Paca!\n` |
+| `checkout.paca` 네이티브 테스트 | `3 passed, 0 failed` |
+| `catalog.paca` 빌드 후 SDK와 Rust 도구를 숨기고 실행 | 루프백 HTTP 상품 조회와 오류 응답 검증 성공 |
+| 서버의 `otool -L` | `/usr/lib/libiconv.2.dylib`, `/usr/lib/libSystem.B.dylib` |
+
+서버를 시험할 때는 로컬 클라이언트 접속을 위해 네트워크를 허용했다. 이 시험은 같은 호스트에서 접근 권한을 제한했다. 독립적인 새 OS 설치에서의 배포 시험은 남아 있다.
+
+### 스키마와 실제 통신
+
+```sh
+cargo build --frozen
+python3 -B tools/check_schemas.py target/debug/paca --external
+python3 -B tools/check_web.py target/debug/paca --grpc --release
+```
+
+독립 검증에는 `protoc` 23.4, `openapi-spec-validator` 0.9.0, `grpcio`와 `grpcio-tools` 1.86.1을 사용했다. 이들은 검증 환경에만 설치했다. [스키마 시험](../tools/check_schemas.py)은 파일·표준 출력 일치, OpenAPI 문서 유효성, `.proto` 컴파일, 상품 메시지 인코딩과 디코딩을 확인한다. [통신 시험](../tools/check_web.py)은 생성된 바이너리 하나를 임시 포트 두 개로 실행하고 생성한 `.proto`에서 독립 클라이언트를 만든다.
+
+| 상품 번호 | HTTP | 단건 gRPC |
+|---|---|---|
+| 7 | 200, `{"id":7,"name":"pen"}` | `OK`, 동일한 필드 |
+| 0 | 400, `InvalidId` | `INVALID_ARGUMENT` |
+| 8 | 404, `Missing` | `NOT_FOUND` |
+| `abc` | 400, `InvalidRequest` | 정수 필드로 전송하지 않음 |
+
+오류 후 상품 7을 다시 조회했고 종료 신호를 보낸 뒤 서버 종료 상태 0을 확인했다. 이 결과로 장시간 안정성, 성능 우위 또는 운영 보안을 판정하지 않는다.
