@@ -1,0 +1,31 @@
+package greeting.v1
+
+message Request {
+    name: string tag 1
+}
+
+message Greeting {
+    text: string tag 1
+}
+
+service Welcome {
+    http GET "/hello/{name}" calls greet
+    grpc Greet calls greet
+}
+
+func greet(request: Request) -> Greeting {
+    if (request.name == "") {
+        return Greeting(text: "Guest")
+    }
+    return Greeting(text: request.name)
+}
+
+func testGreeting() -> bool {
+    let reply = greet(Request(name: "Paca"))
+    return reply.text == "Paca"
+}
+
+func testGuest() -> bool {
+    let reply = greet(Request(name: ""))
+    return reply.text == "Guest"
+}

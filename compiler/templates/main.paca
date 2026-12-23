@@ -1,0 +1,11 @@
+func greeting() -> string {
+    return "Hello, Paca!"
+}
+
+func main() {
+    print(greeting())
+}
+
+func testGreeting() -> bool {
+    return greeting() == "Hello, Paca!"
+}

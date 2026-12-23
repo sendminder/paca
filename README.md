@@ -1,12 +1,10 @@
 # Paca
 
-A simple, fast language for AI.
-
-Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래밍 언어입니다. 하나의 함수로 REST와 gRPC 요청을 처리하고, 앱에 외부 패키지를 추가하지 않고도 네이티브 실행 파일 하나로 배포하는 것이 목표입니다.
+Paca는 사람이 읽고 AI가 쓰기 쉬운 웹 서비스용 컴파일 언어입니다. 같은 함수를 REST와 단건 gRPC에 연결하고 하나의 네이티브 실행 파일로 빌드합니다.
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
-[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 OpenAPI와 Protobuf 스키마를 생성할 수 있습니다. [상품 서비스](examples/catalog.paca)는 실행 파일 하나로 로컬 REST와 단건 gRPC 요청을 처리합니다.
+현재 macOS arm64에서 검증한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
 
 ```paca
 func main() {
@@ -16,39 +14,35 @@ func main() {
 
 ## 빠른 시작
 
-Git과 Python 3가 있으면 예제를 검사할 수 있습니다. [검사기](tools/check_syntax.py)는 Python 표준 라이브러리만 사용합니다.
+Git, [고정 버전의 Rust 도구](rust-toolchain.toml)와 시스템 링커가 필요합니다. `./paca`는 Cargo로 저장소의 컴파일러를 실행합니다.
 
 ```sh
 git clone https://github.com/sendminder/paca.git
 cd paca
-python3 tools/check_syntax.py --style examples/*.paca
+./paca run examples/hello.paca
 ```
 
-성공하면 출력 없이 종료 코드 `0`을 반환합니다. `--style`을 빼면 문법만 검사합니다.
-
-## 컴파일러 개발판
-
-[rust-toolchain.toml](rust-toolchain.toml)에 지정한 Rust 도구를 설치하면 외부 크레이트 없이 컴파일러를 빌드할 수 있습니다. 저장소 루트에서 실행합니다.
+`Hello, Paca!`가 출력되면 새 프로그램을 만들어 테스트하고 실행 파일을 빌드합니다.
 
 ```sh
-./paca check examples/hello.paca
-./paca fmt --check examples/order.paca
-./paca check examples/catalog.paca
-./paca run examples/hello.paca
-./paca run examples/decision.paca
-./paca run examples/order.paca
-./paca run examples/checkout.paca
-./paca test examples/checkout.paca
-./paca build examples/hello.paca --release -o target/hello
-./target/hello
-cargo test --frozen
+./paca new demo
+./paca check demo/main.paca
+./paca test demo/main.paca
+./paca build demo/main.paca --release -o target/demo
+./target/demo
 ```
 
-`hello.paca`는 `Hello, Paca!`를 출력합니다. `decision.paca`는 재고 3개에 대해 주문 수량 2개와 4개를 검사해 `구매 가능`과 `재고 부족`을 한 줄씩 출력합니다. `./paca`는 저장소에서 Cargo를 호출하는 실행 스크립트입니다. 빌드에는 `rustc`와 시스템 링커가 필요하고, 생성된 프로그램은 같은 운영체제와 아키텍처에서 Rust 도구 없이 실행합니다.
+`new demo`는 새 폴더에 `main.paca`를 만듭니다. `new demo.paca`는 파일 하나를 만듭니다. 기존 파일과 디렉터리는 덮어쓰지 않습니다. 빌드한 프로그램은 같은 대상 환경에서 Rust 도구 없이 실행할 수 있습니다.
 
-`check --syntax-only`는 문법 초안 0.2 전체를 읽습니다. `check`는 타입과 지원 범위까지 확인하며 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
+| 직접 해 볼 작업 | 명령 |
+|---|---|
+| [재고와 주문 수량 비교](examples/decision.paca) | `./paca run examples/decision.paca` |
+| [실패 전파와 오류별 분기](examples/order.paca) | `./paca run examples/order.paca` |
+| [조건식과 선택 값 테스트](examples/checkout.paca) | `./paca test examples/checkout.paca` |
+| [서비스 계약 검사](examples/catalog.paca) | `./paca check examples/catalog.paca` |
+| [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
-`main`이 없는 함수 파일도 `check`로 검사할 수 있습니다. 일반 실행 파일의 진입점은 인자와 반환값이 없는 `func main()`입니다. 서비스는 `service` 선언을 진입점으로 사용합니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
+일반 프로그램의 진입점은 `func main()`입니다. `main`이 없는 함수 파일도 검사하고 테스트할 수 있습니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
 
 ## Paca 코드 읽기
 
@@ -112,7 +106,9 @@ service Catalog {
 }
 ```
 
-개발용 서버는 `127.0.0.1`에서만 수신합니다. 웹 SDK를 한 번 준비한 뒤 서버를 빌드하고 실행합니다.
+`service` 선언이 서버의 진입점입니다. `./paca new welcome --service`로 시작하면 `GET /hello/{name}`과 `greeting.v1.Welcome/Greet`를 제공하는 [서비스 템플릿](compiler/templates/service.paca)이 생성됩니다. `./paca test welcome/main.paca`는 포트를 열지 않고 처리 함수를 검사합니다.
+
+아래 명령은 [상품 예제](examples/catalog.paca)를 실행합니다. 웹 SDK를 한 번 준비한 뒤 서버를 빌드하고 실행합니다.
 
 ```sh
 ./tools/build-web-sdk
@@ -157,20 +153,16 @@ curl -i http://127.0.0.1:8080/v1/echo \
 
 ## 오류 확인과 자동화
 
-예를 들어 `demo.paca` 첫 줄에 `func main() { if true { print("OK") } }`를 쓰면 검사기가 빠진 괄호의 위치를 알려 줍니다.
-
-```text
-demo.paca:1:18 E0101 if 뒤의 조건을 소괄호로 감싸세요.
-```
-
-`if (true)`로 고치면 문법 검사를 통과합니다. 에디터나 AI 도구에서는 `--format json`으로 파일별 첫 진단을 표준 오류에서 읽을 수 있습니다. `line`과 `column`은 1부터 시작하고, `start`와 `end`는 0부터 세는 UTF-8 바이트 범위입니다. 끝 위치는 포함하지 않습니다.
+`check --syntax-only`는 문법만 검사합니다. 일반 `check`는 타입과 소유권, 서비스 계약도 검사합니다. 예를 들어 `print(42)`는 `string` 대신 `i64`를 전달해서 `E0201`을 반환합니다. `--format json`을 추가하면 표준 오류에 진단 한 개를 출력합니다. `start`와 `end`는 0부터 세는 원본 UTF-8 바이트 위치이며 끝 위치는 제외합니다.
 
 ```sh
-python3 tools/check_syntax.py --format json examples/catalog.paca
+./paca check examples/catalog.paca --format json
+cargo test --frozen
+python3 -B tools/check_syntax.py --style examples/*.paca
 python3 -B -m unittest discover -s tests
 ```
 
-검사 실패는 종료 코드 `1`, 파일이나 명령 인자 오류는 `2`입니다. 테스트는 문서에 실린 코드와 예제 파일, 괄호 규칙, 오류 위치를 함께 확인합니다.
+[Python 문법 검사기](tools/check_syntax.py)는 Python 3 표준 라이브러리만 사용합니다. Rust 도구가 없어도 문법과 선택적인 괄호 스타일을 검사할 수 있습니다. 검사 실패는 종료 코드 `1`, 파일이나 명령 인자 오류는 `2`입니다.
 
 ## 개발 현황
 

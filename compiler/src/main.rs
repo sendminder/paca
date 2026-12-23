@@ -12,6 +12,7 @@ use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
 const HELP: &str = "Paca — native language prototype
 
 Usage:
+  paca new <directory|file.paca> [--service]
   paca check <file.paca> [--syntax-only]
   paca fmt <file.paca> [--check]
   paca schema openapi <file.paca> [-o <openapi.json>]
@@ -26,6 +27,7 @@ Use --format json to emit structured diagnostics on stderr.";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
+    New { service: bool },
     Check,
     Syntax,
     Fmt,
@@ -59,6 +61,7 @@ fn parse(
             println!("paca {}", env!("CARGO_PKG_VERSION"));
             return Ok(None);
         }
+        Some("new") => Action::New { service: false },
         Some("check") => Action::Check,
         Some("fmt") => Action::Fmt,
         Some("schema") => match args.next().as_deref().and_then(|x| x.to_str()) {
@@ -76,6 +79,9 @@ fn parse(
     let mut previous = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--service") if matches!(action, Action::New { service: false }) => {
+                action = Action::New { service: true }
+            }
             Some("--check") if action == Action::Fmt => action = Action::FmtCheck,
             Some("--syntax-only") if action == Action::Check => action = Action::Syntax,
             Some("--format") => match args.next().as_deref().and_then(|x| x.to_str()) {
@@ -131,6 +137,7 @@ fn prepare(
     previous: Option<&paca::Program>,
 ) -> diagnostic::Result<Task> {
     match action {
+        Action::New { .. } => unreachable!("new does not read a source file"),
         Action::Syntax => {
             paca::parse(input)?;
             Ok(Task::Nothing)
@@ -173,6 +180,12 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let Some(options) = parse(env::args_os().skip(1), json)? else {
         return Ok(ExitCode::SUCCESS);
     };
+    if let Action::New { service } = options.action {
+        let file = files::new_project(&options.source, service)
+            .map_err(|e| format!("{}: {e}", options.source.display()))?;
+        println!("{}", file.display());
+        return Ok(ExitCode::SUCCESS);
+    }
     let previous = if let Some(path) = &options.previous {
         let filename = path.to_string_lossy();
         let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;

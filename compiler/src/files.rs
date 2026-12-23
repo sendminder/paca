@@ -137,3 +137,36 @@ pub fn publish(input: &Path, output: &Path, data: &[u8]) -> io::Result<()> {
     verify_destination(input, &output)?;
     fs::rename(tmp, output)
 }
+
+/// Create a starter without replacing an existing file, directory or symbolic link.
+pub fn new_project(path: &Path, service: bool) -> io::Result<PathBuf> {
+    let source = if service {
+        include_str!("../templates/service.paca")
+    } else {
+        include_str!("../templates/main.paca")
+    };
+    let file = path.extension().is_some_and(|ext| ext == "paca");
+    let output = if file {
+        path.to_owned()
+    } else {
+        path.join("main.paca")
+    };
+    let parent = std::path::absolute(path)?
+        .parent()
+        .ok_or_else(|| io::Error::other("새 프로젝트 경로가 필요합니다."))?
+        .to_owned();
+    let dir = Scratch::new(&parent)?;
+    let staged = dir.0.join("new.paca");
+    fs::write(&staged, source)?;
+    if !file {
+        fs::create_dir(path)?;
+    }
+    // Linking the completed file is atomic and, unlike rename, fails if the target exists.
+    if let Err(err) = fs::hard_link(staged, &output) {
+        if !file {
+            let _ = fs::remove_dir(path);
+        }
+        return Err(err);
+    }
+    Ok(output)
+}

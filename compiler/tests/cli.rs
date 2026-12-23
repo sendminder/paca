@@ -495,3 +495,54 @@ fn compat_compares_snapshots_without_sdk_or_rustc() {
         Some(2)
     );
 }
+
+#[test]
+fn new_creates_checkable_tested_starters_without_clobbering_existing_paths() {
+    let p = Project::new();
+    for (args, file, tests) in [
+        (&["new", "small app"][..], "small app/main.paca", 1),
+        (&["new", "--service", "api.paca"][..], "api.paca", 2),
+    ] {
+        let created = p.command().args(args).env("PATH", "").output().unwrap();
+        assert!(created.status.success(), "{created:?}");
+        assert_eq!(String::from_utf8(created.stdout).unwrap().trim(), file);
+        assert!(
+            p.command()
+                .args(["check", file])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(
+            p.command()
+                .args(["fmt", "--check", file])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        let out = p
+            .command()
+            .args(["test", file])
+            .env("PACA_WEB_SDK", p.0.join("absent"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(
+            String::from_utf8(out.stdout)
+                .unwrap()
+                .contains(&format!("{tests} passed, 0 failed"))
+        );
+        fs::write(p.0.join(file), "keep my changes").unwrap();
+        assert_eq!(
+            p.command().args(args).output().unwrap().status.code(),
+            Some(2)
+        );
+        assert_eq!(
+            fs::read_to_string(p.0.join(file)).unwrap(),
+            "keep my changes"
+        );
+    }
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 2);
+}
