@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-[첫 예제](examples/hello.paca)를 검사하고 네이티브 실행 파일로 빌드할 수 있습니다. 현재 컴파일러는 단일 문자열 출력문을 지원합니다. 주문과 서비스 예제는 아직 문법 검사용입니다.
+[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. 함수, 지역 변수, 조건문, 정수 비교와 논리식을 지원합니다. 주문과 서비스 예제는 아직 문법 검사용입니다.
 
 ```paca
 func main() {
@@ -34,14 +34,17 @@ python3 tools/check_syntax.py --style examples/*.paca
 ./paca check examples/hello.paca
 ./paca check --syntax-only examples/catalog.paca
 ./paca run examples/hello.paca
+./paca run examples/decision.paca
 ./paca build examples/hello.paca --release -o target/hello
 ./target/hello
 cargo test --frozen
 ```
 
-`run`과 `./target/hello`는 각각 `Hello, Paca!`를 한 줄 출력합니다. `./paca`는 저장소에서 Cargo를 호출하는 실행 스크립트입니다. 빌드에는 `rustc`와 시스템 링커가 필요하고, 생성된 프로그램은 같은 운영체제와 아키텍처에서 Rust 도구 없이 실행합니다.
+`hello.paca`는 `Hello, Paca!`를 출력합니다. `decision.paca`는 재고 3개에 대해 주문 수량 2개와 4개를 검사해 `구매 가능`과 `재고 부족`을 한 줄씩 출력합니다. `./paca`는 저장소에서 Cargo를 호출하는 실행 스크립트입니다. 빌드에는 `rustc`와 시스템 링커가 필요하고, 생성된 프로그램은 같은 운영체제와 아키텍처에서 Rust 도구 없이 실행합니다.
 
 `check --syntax-only`는 문법 초안 0.2 전체를 읽습니다. `check`는 타입과 지원 범위까지 확인하며 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
+
+`main`이 없는 함수 파일도 `check`로 검사할 수 있습니다. 실행 파일에는 인자와 반환값이 없는 `func main()`이 필요합니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
 
 ## Paca 코드 읽기
 
@@ -106,7 +109,7 @@ python3 -B -m unittest discover -s tests
 |---|---|
 | 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
 | 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
-| M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
+| 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
 | M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
 | M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
 

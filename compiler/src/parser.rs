@@ -132,13 +132,18 @@ impl<'a> Parser<'a> {
     fn name(&mut self, upper: bool) -> Result<Name> {
         let word = self.text();
         let first = word.as_bytes().first();
-        if reserved(word)
-            || if upper {
-                !first.is_some_and(u8::is_ascii_uppercase)
-            } else {
-                !first.is_some_and(u8::is_ascii_lowercase) || word.contains('_')
-            }
-        {
+        if reserved(word) {
+            return Err(self.error(format!(
+                "'{}'은 예약어입니다. 다른 이름을 사용하세요.",
+                word
+            )));
+        }
+        let invalid = if upper {
+            !first.is_some_and(u8::is_ascii_uppercase)
+        } else {
+            !first.is_some_and(u8::is_ascii_lowercase) || word.contains('_')
+        };
+        if invalid {
             return Err(self.error(if upper {
                 "대문자로 시작하는 이름이 필요합니다."
             } else {

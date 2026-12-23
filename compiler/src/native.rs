@@ -79,12 +79,7 @@ fn verify_destination(input: &Path, output: &Path) -> io::Result<()> {
 fn compile(program: &Program, dir: &Scratch, release: bool) -> io::Result<PathBuf> {
     let source = dir.0.join("program.rs");
     let executable = dir.0.join("program");
-    // Debug-escaped string literals are data, never a format string or raw source.
-    let code = format!(
-        "#![forbid(unsafe_code)]\nfn main() {{ println!(\"{{}}\", {:?}); }}\n",
-        program.output
-    );
-    fs::write(&source, code)?;
+    fs::write(&source, program.rust_source())?;
     let result = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
         .args([
             "--edition=2024",

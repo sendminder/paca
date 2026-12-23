@@ -176,3 +176,61 @@ fn syntax_only_checks_structure_without_type_checking() {
         .unwrap();
     assert_eq!(result.status.code(), Some(2));
 }
+
+#[test]
+fn scalar_programs_use_native_control_flow_and_short_circuit_calls() {
+    let p = Project::new();
+    p.write(include_bytes!("../../examples/decision.paca"));
+    let run = p.command().args(["run", "main.paca"]).output().unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(run.stdout, "구매 가능\n재고 부족\n".as_bytes());
+    p.write(
+        r#"func async(type: string) -> bool {
+    print(type)
+    return true
+}
+
+func main() {
+    let type = "read twice"
+    print(type)
+    print(type)
+    if (false and async("skipped")) {
+        print("bad")
+    } else {
+        print("else")
+    }
+    if (true or async("skipped")) {
+        print("true")
+    }
+    let value = async(type)
+}"#,
+    );
+    let run = p
+        .command()
+        .args(["run", "main.paca", "--release"])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        run.stdout,
+        b"read twice\nread twice\nelse\ntrue\nread twice\n"
+    );
+}
+
+#[test]
+fn library_is_checkable_but_needs_an_entry_for_execution() {
+    let p = Project::new();
+    p.write("func accept(value: string) -> bool { return value == \"yes\" }");
+    for (action, code) in [("check", 0), ("build", 1), ("run", 1)] {
+        let out = p
+            .command()
+            .args([action, "main.paca"])
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code));
+        if code == 1 {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("E0205"));
+        }
+    }
+}

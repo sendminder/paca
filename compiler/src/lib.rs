@@ -1,14 +1,30 @@
 pub mod ast;
+mod check;
 pub mod diagnostic;
 mod lexer;
 mod parser;
+mod rust;
 
 use diagnostic::{Diagnostic, Result, Span};
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Program {
-    pub output: String,
+    module: ast::Module,
+    literals: std::collections::BTreeMap<usize, ast::Type>,
+}
+
+impl Program {
+    pub fn require_entry(&self) -> Result<()> {
+        if self.module.functions.iter().any(|f| f.name.text == "main") {
+            return Ok(());
+        }
+        Err(Diagnostic::new(
+            "E0205",
+            Span::default(),
+            "실행하려면 func main() 진입점이 필요합니다.",
+        ))
+    }
 }
 
 pub fn parse(input: &[u8]) -> Result<ast::Module> {
@@ -27,62 +43,8 @@ pub fn parse(input: &[u8]) -> Result<ast::Module> {
     parser::parse(source)
 }
 
-// Initial semantic subset. The syntax-only entry accepts the entire draft.
 pub fn check(input: &[u8]) -> Result<Program> {
-    use ast::{ExprKind, StatementKind, Type};
-    let module = parse(input)?;
-    let unsupported = |span| {
-        Diagnostic::new(
-            "E0103",
-            span,
-            "초기 컴파일러는 main 함수의 단일 출력문만 지원합니다.",
-        )
-    };
-    let [main] = module.functions.as_slice() else {
-        return Err(unsupported(Span::default()));
-    };
-    if main.name.text != "main"
-        || !main.params.is_empty()
-        || main.result != Type::Unit
-        || module.package.is_some()
-        || !module.records.is_empty()
-        || !module.services.is_empty()
-        || !module.enums.is_empty()
-    {
-        return Err(unsupported(main.name.span));
-    }
-    let [statement] = main.body.as_slice() else {
-        return Err(unsupported(main.name.span));
-    };
-    let StatementKind::Call(call) = &statement.kind else {
-        return Err(unsupported(statement.span));
-    };
-    let ExprKind::Call { name, args, .. } = &call.kind else {
-        return Err(unsupported(call.span));
-    };
-    let [arg] = args.as_slice() else {
-        return Err(unsupported(name.span));
-    };
-    if name.text != "print" {
-        return Err(unsupported(name.span));
-    }
-    match &arg.kind {
-        ExprKind::Text(text) => Ok(Program {
-            output: text.clone(),
-        }),
-        ExprKind::Int(value) if value.parse::<i64>().is_err() => Err(Diagnostic::new(
-            "E0202",
-            arg.span,
-            "i64 범위를 초과한 정수입니다.",
-        )),
-        ExprKind::Int(_) => Err(Diagnostic::mismatch(
-            arg.span,
-            "string",
-            "i64",
-            "print에는 문자열이 필요합니다.",
-        )),
-        _ => Err(unsupported(arg.span)),
-    }
+    check::analyze(parse(input)?)
 }
 
 #[cfg(test)]
@@ -91,12 +53,10 @@ mod tests {
 
     #[test]
     fn hello_and_diagnostic_match_manual() {
-        assert_eq!(
-            check(include_bytes!("../../examples/hello.paca"))
-                .unwrap()
-                .output,
-            "Hello, Paca!"
-        );
+        check(include_bytes!("../../examples/hello.paca"))
+            .unwrap()
+            .require_entry()
+            .unwrap();
         let input = b"func main() { print(42) }";
         let err = check(input).unwrap_err();
         let expected = err.render("bad.paca", input, true);

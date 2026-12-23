@@ -1,0 +1,15 @@
+func main() {
+    let stock: i32 = 3
+    var status = "품절"
+    if (canBuy(2, stock)) {
+        status = "구매 가능"
+    }
+    print(status)
+    if (not canBuy(4, stock)) {
+        print("재고 부족")
+    }
+}
+
+func canBuy(quantity: i32, stock: i32) -> bool {
+    return 1 <= quantity and quantity <= stock
+}

@@ -121,6 +121,12 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
             return Ok(ExitCode::FAILURE);
         }
     };
+    if matches!(options.action, Action::Build | Action::Run)
+        && let Err(err) = program.require_entry()
+    {
+        eprintln!("{}", err.render(&filename, &input, *json));
+        return Ok(ExitCode::FAILURE);
+    }
     match options.action {
         Action::Check | Action::Syntax => {}
         Action::Build => {
