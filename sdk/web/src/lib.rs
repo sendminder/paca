@@ -3,6 +3,7 @@
 
 mod connection;
 mod http;
+mod observe;
 mod rpc;
 mod server;
 pub mod wire;

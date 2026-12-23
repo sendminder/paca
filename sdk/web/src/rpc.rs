@@ -98,7 +98,11 @@ fn check_envelope(data: &[u8]) -> Result<(), Status> {
     Ok(())
 }
 
-pub(crate) async fn dispatch(req: IncomingRequest, routes: &[RpcRoute]) -> Reply {
+pub(crate) async fn dispatch(
+    req: IncomingRequest,
+    routes: &[RpcRoute],
+    trace: &mut Option<crate::observe::Trace<'_>>,
+) -> Reply {
     let media = req
         .headers()
         .get(header::CONTENT_TYPE)
@@ -113,6 +117,9 @@ pub(crate) async fn dispatch(req: IncomingRequest, routes: &[RpcRoute]) -> Reply
     if req.method() == Method::POST
         && let Some(route) = routes.iter().find(|r| r.path == req.uri().path())
     {
+        if let Some(trace) = trace {
+            trace.route = Some(route.path);
+        }
         return (route.call)(req).await;
     }
     Status::unimplemented("UnknownMethod").into_http()

@@ -212,3 +212,19 @@ python3 -B tools/check_arithmetic.py target/debug/paca
 - Unix 웹 서비스는 빌드 후 `exec`로 같은 PID를 이어받는다. 임시 서버가 시작하면서 파일 이름과 빌드 폴더, PID를 대조한 뒤 자신의 임시 실행 파일과 빈 전용 폴더만 정리한다. 배포용 `build`에는 이 동작이 없다. 일반 프로그램과 테스트의 임시 파일은 실행이 끝날 때 정리한다.
 - [자원 시험](../tools/check_runtime.py)에서 디버그 서버의 주소를 읽은 직후 `SIGINT`를 보냈다. 릴리스 서버에서는 `100 Continue`를 받은 뒤 원래 PID에 `SIGTERM`을 보냈다. 새 연결은 차단됐고 접수한 요청은 HTTP 200과 원래 본문을 돌려줬다.
 - 두 경우 모두 종료 코드는 0이었고 두 수신 포트와 빌드 폴더가 남지 않았다. 저장소 실행 명령과 컴파일된 CLI 양쪽에서 재현했다. 컴파일 자체가 진행 중인 시점의 강제 종료까지 검증한 것은 아니다.
+
+## 서버 관측 · 2026-12-24
+
+`PACA_OBSERVE`를 생략하거나 `off`로 지정한 실행 파일은 기존 [통신 시험](../tools/check_web.py)과 [종료 시험](../tools/check_runtime.py)을 통과했다. 다음은 [관측 시험](../tools/check_observe.py)에서 집계 또는 요청별 기록을 선택한 경우다. 검증용 `--grpc`는 Python의 `grpcio`를, `--probe`는 Go 표준 라이브러리 클라이언트를 사용한다.
+
+```sh
+cargo build --frozen
+./tools/build-web-sdk --offline
+go build -trimpath -o target/probe tools/probe/main.go
+python3 -B tools/check_observe.py target/debug/paca --grpc --probe target/probe
+```
+
+- macOS arm64에서 경로 변수, 쿼리, 요청 ID, 인증 헤더, 쿠키와 본문에 넣은 시험용 표식이 로그에 없었다. 상품 예제의 HTTP 200·400·404와 gRPC 0·3·5·4·4·3·0을 대조했다.
+- 처리 128건과 대기 64건을 채운 뒤 회복하는 시험을 두 번 수행했다. `summary` 모드에서 요청별 이벤트 없이 누적 집계가 나왔다. 종료 시점에 HTTP 394건과 gRPC 4건이 응답 결정 397건과 취소 1건으로 나뉘었다. 이 중 처리 슬롯 부족으로 거부한 요청 3건과 기한 만료 1건이 기록됐다. 조회 요청 수는 실행 시점에 따라 달라질 수 있다.
+- `requests` 상태에서 로그 파이프를 읽지 않은 채 `/livez`에 2,048번 요청했다. 전부 200을 받았고 로그를 읽기 전에 서버가 4초 안에 종료됐다. [SDK 단위 시험](../sdk/web/src/observe.rs)은 출력 대기열이 가득 차거나 닫힌 경우 누락 수 증가를 검사했다. 로그 유실 없이 모든 상황을 기록한다는 보장은 없다.
+- macOS에서 교차 빌드한 재고 서버를 Linux x86-64 가상 머신에서 실행했다. HTTP 8건과 gRPC 8건의 종료 집계는 응답 결정 16건, 해당 예제의 의도한 오류 8건이었다. 활성·대기 슬롯, 연결과 관측 이벤트 누락은 모두 0이었다.

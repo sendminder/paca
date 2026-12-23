@@ -175,7 +175,11 @@ pub(crate) fn health(path: &str, ready: bool) -> Option<Reply> {
     }
 }
 
-pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Reply {
+pub(crate) async fn dispatch(
+    req: IncomingRequest,
+    routes: &[HttpRoute],
+    trace: &mut Option<crate::observe::Trace<'_>>,
+) -> Reply {
     let path = req.uri().path();
     let mut allowed = Vec::new();
     for route in routes {
@@ -187,6 +191,9 @@ pub(crate) async fn dispatch(req: IncomingRequest, routes: &[HttpRoute]) -> Repl
         if route.method != req.method() {
             allowed.push(route.method.as_str());
             continue;
+        }
+        if let Some(trace) = trace {
+            trace.route = Some(route.path);
         }
         let result = read(req).await.and_then(|body| {
             if route.method == Method::GET && !body.is_empty() {

@@ -199,7 +199,8 @@ def check_cli_shutdown(compiler, temp, release):
     # Send the signal only to the original CLI PID. An orphaned service
     # would otherwise keep the pipes and ports open after the CLI exited.
     flags = ["--release"] if release else []
-    env = dict(os.environ, PACA_HTTP_PORT="0", PACA_GRPC_PORT="0", TMPDIR=str(temp))
+    env = dict(os.environ, PACA_HTTP_PORT="0", PACA_GRPC_PORT="0",
+               PACA_OBSERVE="off", TMPDIR=str(temp))
     proc = subprocess.Popen([compiler, "run", "examples/echo.paca", *flags], cwd=ROOT,
                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             start_new_session=True, bufsize=0)

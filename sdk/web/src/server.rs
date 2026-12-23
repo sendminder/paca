@@ -1,4 +1,5 @@
 use crate::connection::Connection;
+use crate::observe::{self, Recorder, Trace};
 use crate::{HttpRoute, IncomingRequest, MAX_HEADERS, Reply, RpcRoute, http, rpc};
 use hyper::{
     server::conn::{http1, http2},
@@ -28,6 +29,7 @@ struct Server {
     admitted: Arc<Semaphore>,
     active: Arc<Semaphore>,
     draining: watch::Sender<bool>,
+    observe: Option<Recorder>,
 }
 
 impl Server {
@@ -39,14 +41,54 @@ impl Server {
     ) -> Reply {
         let started = Instant::now();
         connection.received();
-        let busy = || {
+        let mut trace = self
+            .observe
+            .as_ref()
+            .map(|recorder| recorder.begin(started, grpc, req.method()));
+        let response = self
+            .dispatch(req, grpc, connection, started, &mut trace)
+            .await;
+        if let Some(trace) = trace {
+            trace.response(&response);
+        }
+        response
+    }
+
+    fn summary(&self, shutdown: bool, connections: usize) {
+        if let Some(recorder) = &self.observe {
+            let active = ACTIVE - self.active.available_permits();
+            let admitted = ACTIVE + WAITING - self.admitted.available_permits();
+            recorder.summary(
+                shutdown,
+                connections,
+                active,
+                admitted.saturating_sub(active),
+            );
+        }
+    }
+
+    async fn dispatch(
+        &self,
+        req: IncomingRequest,
+        grpc: bool,
+        connection: &Arc<Connection>,
+        started: Instant,
+        trace: &mut Option<Trace<'_>>,
+    ) -> Reply {
+        let busy = |trace: &mut Option<Trace<'_>>| {
+            if let Some(trace) = trace {
+                trace.outcome = "busy";
+            }
             if grpc {
                 Status::resource_exhausted("Busy").into_http()
             } else {
                 http::problem(503, "Busy")
             }
         };
-        let expired = || {
+        let expired = |trace: &mut Option<Trace<'_>>| {
+            if let Some(trace) = trace {
+                trace.outcome = "expired";
+            }
             if grpc {
                 Status::deadline_exceeded("DeadlineExceeded").into_http()
             } else {
@@ -74,10 +116,17 @@ impl Server {
                 !draining && self.admitted.available_permits() > 0,
             )
         {
+            if let Some(trace) = trace {
+                trace.route = Some(if req.uri().path() == "/livez" {
+                    "/livez"
+                } else {
+                    "/readyz"
+                });
+            }
             return reply;
         }
         if draining {
-            return busy();
+            return busy(trace);
         }
         let budget = if grpc && let Some(header) = req.headers().get("grpc-timeout") {
             let Some(requested) = rpc::timeout(header.as_bytes()) else {
@@ -89,28 +138,29 @@ impl Server {
         };
         let deadline = started + budget;
         if Instant::now() >= deadline {
-            return expired();
+            return expired(trace);
         }
         let Ok(admission) = Arc::clone(&self.admitted).try_acquire_owned() else {
-            return busy();
+            return busy(trace);
         };
         let work = async {
             let Ok(active) = Arc::clone(&self.active).acquire_owned().await else {
-                return busy();
+                return busy(trace);
             };
             if Instant::now() >= deadline {
-                return expired();
+                return expired(trace);
             }
             let reply = if grpc {
-                rpc::dispatch(req, &self.grpc).await
+                rpc::dispatch(req, &self.grpc, trace).await
             } else {
-                http::dispatch(req, &self.http).await
+                http::dispatch(req, &self.http, trace).await
             };
             connection.sending(reply, admission, active)
         };
-        match timeout_at(deadline, work).await {
+        let response = timeout_at(deadline, work).await;
+        match response {
             Ok(reply) if Instant::now() < deadline => reply,
-            _ => expired(),
+            _ => expired(trace),
         }
     }
 
@@ -209,7 +259,9 @@ fn stop_signal() -> io::Result<impl Future<Output = io::Result<()>>> {
 async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
     let http_socket = bind(!http.is_empty(), "PACA_HTTP_PORT", 8080).await?;
     let grpc_socket = bind(!grpc.is_empty(), "PACA_GRPC_PORT", 9090).await?;
+    let (observe, flushed) = observe::open()?.unzip();
     let server = Arc::new(Server {
+        observe,
         http,
         grpc,
         admitted: Arc::new(Semaphore::new(ACTIVE + WAITING)),
@@ -217,6 +269,9 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
         draining: watch::channel(false).0,
     });
     let mut tasks = JoinSet::new();
+    let mut snapshots =
+        tokio::time::interval_at(Instant::now() + observe::INTERVAL, observe::INTERVAL);
+    snapshots.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let stop = stop_signal()?;
     tokio::pin!(stop);
     for (name, socket) in [("HTTP", &http_socket), ("gRPC", &grpc_socket)] {
@@ -228,6 +283,7 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
         let (stream, grpc) = tokio::select! {
             biased;
             result=&mut stop=>{result?;break;}
+            _=snapshots.tick(),if server.observe.is_some()=>{server.summary(false, tasks.len());continue;}
             _=tasks.join_next(),if !tasks.is_empty()=>continue,
             result=accept(&http_socket)=> (result,false),
             result=accept(&grpc_socket)=> (result,true),
@@ -247,6 +303,9 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
             Err(e) => return Err(e),
         };
         if tasks.len() >= CONNECTIONS {
+            if let Some(recorder) = &server.observe {
+                recorder.rejected();
+            }
             continue;
         }
         tasks.spawn(Arc::clone(&server).connection(stream, grpc));
@@ -258,6 +317,10 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
         .is_err()
     {
         tasks.shutdown().await;
+    }
+    if let Some(flushed) = flushed {
+        server.summary(true, 0);
+        let _ = timeout(Duration::from_millis(250), flushed).await;
     }
     Ok(())
 }

@@ -217,6 +217,10 @@ curl -i http://127.0.0.1:8080/v1/stock/preview \
 
 HTTP 본문에서 `current`나 `delta`가 빠지거나 `i32` 범위를 넘으면 처리 함수를 호출하기 전에 `400 InvalidRequest`를 반환합니다. gRPC의 proto3 스칼라 필드는 생략하면 기본값 0으로 처리합니다.
 
+### 서버 상태 확인
+
+`PACA_OBSERVE=summary ./paca run examples/stock.paca`로 실행하면 5초마다 활성 요청, 대기, 취소와 오류 건수를 표준 오류에 JSON으로 출력합니다. 개별 요청의 상태와 경과 시간은 `PACA_OBSERVE=requests`로 확인합니다. 기본값은 꺼짐입니다. [관측 항목과 한계](sdk/web/README.md#요청-처리-상태-확인)에서 출력 예산과 개인정보 처리 범위를 확인할 수 있습니다.
+
 ## 빌드 전에 의존성과 수신 주소 확인
 
 `inspect`는 소스를 검사한 뒤 실행 대상, 패키지, 서비스 경로와 함수 선언을 보여줍니다. 앱을 실행하거나 포트를 열지 않습니다.

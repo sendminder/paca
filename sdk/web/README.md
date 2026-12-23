@@ -28,6 +28,30 @@ Unix에서 `paca run`으로 웹 서비스를 실행하면 컴파일러의 프로
 - 새 연결에서 3초 안에 첫 요청 헤더를 받지 못하면 연결을 닫는다. 이후 새 요청이 없으면 최대 30초까지 기다린다. HTTP/1.1 헤더 읽기 제한은 3초다. TCP 연결은 최대 256개, 한 HTTP/2 연결에서는 동시 스트림을 64개로 제한한다.
 - 응답 생성 후에는 전송 계층이 마지막 앱 버퍼를 놓을 때까지 처리 자리를 유지한다. 전송 대기가 별도로 3초를 넘으면 해당 연결을 닫는다. 한 HTTP/2 연결을 공유하는 다른 스트림도 함께 종료될 수 있다. 이미 운영체제에 복사한 데이터의 수신 완료는 알 수 없다. 종료 신호를 받으면 리스너를 닫고 최대 10초간 진행 중인 연결을 정리한다.
 
+## 요청 처리 상태 확인
+
+기본 설정에서는 주소와 시작 오류만 표준 오류에 표시한다. 관측 기능은 SDK를 다시 만들고 서비스를 새로 빌드한 뒤 사용할 수 있다. 기존 캐시가 있으면 다음 명령으로 확인한다.
+
+```sh
+./tools/build-web-sdk --offline
+./paca build examples/stock.paca --release -o target/stock
+PACA_OBSERVE=summary ./target/stock
+```
+
+| `PACA_OBSERVE` | 표준 오류 출력 |
+|---|---|
+| 미설정 또는 `off` | 관측 이벤트 없음 |
+| `summary` | 기동 후 5초 간격과 정상 종료 시점에 누적 집계 |
+| `requests` | 집계와 요청별 처리 결과 |
+
+그 외 값은 시작 오류다. 지정한 값 자체는 오류 문구에 넣지 않는다. 관측 이벤트는 주소 안내 뒤에 JSON 한 줄씩 기록한다. 추가 포트나 조회용 HTTP 경로는 열지 않는다.
+
+- `summary`의 `connections`는 연결 작업 수다. `active`는 송신 버퍼를 보유한 응답까지 포함한 처리 슬롯 수다. `waiting`은 접수 슬롯 수에서 처리 슬롯 수를 뺀 순간 추정치다. `totals`는 시작 후 HTTP·gRPC 요청, 응답 결정, 오류, 취소, 포화 또는 종료 중 거부(`busy`), 기한 만료(`expired`), 연결 한도 초과(`connectionsRejected`), 관측 대기열 누락(`eventsDropped`)을 센다. 오류 수는 HTTP 400 이상 또는 0이 아닌 gRPC 상태를 포함한다.
+- `request`는 프로세스 안에서 발급한 `id`, 프로토콜, 메서드, 경로 템플릿 또는 RPC 이름, 처리 결과, 상태와 경과 시간(`elapsedUs`)을 담는다. 경로를 찾기 전에 거부하면 `route`는 `null`이다. HTTP 메서드는 `GET`, `POST`, `OTHER`로 한정한다.
+- 상태와 시간은 서버가 응답을 결정한 시점까지다. 단건 gRPC에서 HTTP 200이고 초기 오류 상태가 없으면 성공(`0`)으로 기록한다. 클라이언트가 최종 응답을 받았는지는 확인하지 않는다. 응답을 정하기 전에 처리 작업이 취소되면 상태는 `null`이고 `outcome`은 `cancelled`다.
+- 요청 본문, 헤더, 쿼리, 경로 변수 값과 클라이언트가 보낸 요청 ID는 SDK 관측 이벤트에 넣지 않는다. 앱 코드가 직접 `print`한 값은 별도로 관리해야 한다.
+- 출력 스레드가 느리면 최대 256건을 대기시킨다. 대기열이 가득 차면 새 이벤트를 버리고 누락 수를 늘린다. 종료할 때는 최대 250ms 동안 남은 출력을 기다린다. 로그가 막히면 마지막 집계도 유실될 수 있다.
+
 ## Linux x86-64로 교차 빌드
 
 ```sh
@@ -48,6 +72,7 @@ cargo test --frozen --manifest-path sdk/web/Cargo.toml --target-dir target/web-s
 python3 -B tools/check_web.py target/debug/paca
 python3 -B tools/check_web.py target/debug/paca --grpc --release
 python3 -B tools/check_runtime.py target/debug/paca
+python3 -B tools/check_observe.py target/debug/paca
 ```
 
 [통신 시험](../../tools/check_web.py)은 새 서버에 임시 포트를 할당하고 HTTP 결과를 확인한 뒤 종료한다. `--grpc`는 생성된 `.proto`로 독립 Python 클라이언트를 만든다. 그 경우에만 검증 환경에 `grpcio`와 `grpcio-tools`가 필요하다. 프로덕션 앱에는 Python과 검증 도구를 함께 배포하지 않는다.
