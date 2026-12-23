@@ -156,6 +156,11 @@ func main() { print(42) }
 | `E0304` | 잘못된 패턴 | 같은 분기 중복 또는 대상 타입에 맞지 않는 패턴 |
 | `E0401` | 소유권 위반 | 다른 함수에 넘긴 문자열을 다시 사용 |
 | `E0402` | 수명 위반 | 비교 중에 같은 문자열을 다른 함수로 이동 |
+| `E0501` | 메시지 필드 오류 | 중복 번호, 예약 번호, 지원하지 않는 공개 타입 |
+| `E0502` | 서비스 선언 오류 | 처리 함수 누락 또는 잘못된 요청·반환 타입 |
+| `E0503` | 경로 오류 | 경로의 필드 이름이나 RPC 이름 충돌 |
+| `E0504` | 오류 응답 계약 위반 | 상태 매핑 누락·중복, 유효하지 않은 오류 상태 |
+| `E0505` | 스키마 생성 대상 없음 | 메시지가 없는 Protobuf 스키마 |
 
 첫 원인부터 보고한다. 문법 오류로 생성된 불완전한 노드에서 타입 오류를 연쇄 생성하지 않는다. 같은 입력은 파일 경로, 시작 위치, 오류 코드 순으로 같은 진단을 낸다. 메시지 번역은 바꿀 수 있고 코드와 필드의 의미는 유지한다.
 
@@ -426,7 +431,7 @@ REST 성공은 `application/json`, 실패는 [RFC 9457](https://www.rfc-editor.o
 
 ### 생성 결과와 호환성
 
-M4에서 [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) 문서에 경로, 필수 경로 인자, 성공 응답과 오류 형식을 포함한다. M5에서 생성할 `catalog.proto`의 최소 결과는 아래와 같다.
+M4에서 [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) 문서에 경로, 필수 경로 인자, 성공 응답과 오류 형식을 포함한다. `./paca schema proto examples/catalog.paca -o target/catalog.proto`의 결과는 아래와 같다. `protoc -I target --descriptor_set_out=target/catalog.pb target/catalog.proto`로 독립 검증할 수 있다. `protoc` 설치는 이 검증에만 필요하다.
 
 ```proto
 syntax = "proto3";
@@ -446,6 +451,7 @@ service Catalog {
 }
 ```
 
+- 현재 `message`에는 `bool`, `i32`, `i64`, `string`, `bytes` 필드를 쓸 수 있다. [Protobuf 필드 번호](https://protobuf.dev/programming-guides/proto3/#assigning) 범위는 1~536870911이며 19000~19999와 중복 번호는 거부한다. `GET`은 모든 필드를 경로에서, `POST`는 JSON 본문에서 받는다. `bytes`는 경로에 쓸 수 없다.
 - [Protobuf 변경 지침](https://protobuf.dev/best-practices/dos-donts/)에 따라 필드 번호 중복, 변경과 재사용을 거부한다. 삭제한 이름과 번호를 `reserved`로 남긴다. 이전 배포본의 스키마를 저장해 비교한다.
 - JSON 필드명, 경로, 필수 여부와 오류 코드도 비교한다. 바이너리 호환 변경이 JSON 클라이언트를 깨뜨릴 수 있다. 양쪽에서 호환되는 변경만 기존 버전에 허용한다.
 - 양쪽에 공개되는 타입은 [ProtoJSON 표현](https://protobuf.dev/programming-guides/json/)과 대응 관계를 문서화한다. 예제의 `i32`는 JSON 숫자다. `i64`의 출력은 정밀도 손실을 피하도록 십진 문자열로 정한다. 필드 누락과 0을 구분해야 하면 별도의 존재 여부를 표현한다.
@@ -589,8 +595,8 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 | M1 최소 컴파일러 | `check`, `build`, `run`과 Rust 백엔드 | [M1 체크리스트](#m1-완료-체크리스트)를 대상별로 통과 | macOS 실행 확인 |
 | M2 타입과 오류 | 함수, 값, 분기, 레코드, 열거형, `Option`, `fails`, `try`, `match`, 포맷터 | 정상·실패 쌍, 누락 분기 거부, 포맷 반복성, AI 기초 과제 결과 확보 | 주문·결제 예제, `fmt`·`test` 구현 |
 | M3 메모리와 작업 | 이동·대여 검사, 자원 정리, 제한된 작업 실행과 취소 | 수명 오류 거부, 정상 코드 허용, 취소 후 자원 회수 확인 | 문자열 이동 검사 구현 |
-| M4 REST 시연 | 상품 조회 서비스, JSON, OpenAPI, 요청 예산 | 7장의 HTTP 사례와 SDK 없는 실행 시험 통과. Go 기준 구현과 응답 대조 | 미착수 |
-| M5 단건 gRPC | 동일 함수의 gRPC 노출, Protobuf, 호환성 검사 | 독립 클라이언트로 응답·상태·취소·기한 검증. 호환되지 않는 변경 차단 | 미착수 |
+| M4 REST 시연 | 상품 조회 서비스, JSON, OpenAPI, 요청 예산 | 7장의 HTTP 사례와 SDK 없는 실행 시험 통과. Go 기준 구현과 응답 대조 | HTTP 계약 검사 구현 |
+| M5 단건 gRPC | 동일 함수의 gRPC 노출, Protobuf, 호환성 검사 | 독립 클라이언트로 응답·상태·취소·기한 검증. 호환되지 않는 변경 차단 | gRPC 계약 검사·Protobuf 생성 구현 |
 | M6 운영 검증 | 권한 통제, TLS, 관측, 정식 최적화 빌드, 배포와 복구 | 오프라인 빌드, 장시간 부하, 정상 종료, 이전 버전 복구, 구성품 검토 완료 | 미착수 |
 | M7 최적화와 확장 | 비교 보고서, 측정에 근거한 최적화, 스트리밍 실험 | 안전성 회귀 없이 개선이 재현되고 지원 범위와 한계가 공개됨 | 미착수 |
 

@@ -1,11 +1,14 @@
 pub mod ast;
 mod check;
+pub mod contract;
 pub mod diagnostic;
 mod format;
 pub use format::format_source;
 mod lexer;
 mod parser;
 mod rust;
+mod schema;
+pub use schema::Schema;
 
 use diagnostic::{Diagnostic, Result, Span};
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
@@ -19,11 +22,23 @@ pub enum Entry {
 #[derive(Debug)]
 pub struct Program {
     module: ast::Module,
+    contract: contract::Contract,
     literals: std::collections::BTreeMap<usize, ast::Type>,
 }
 
 impl Program {
+    pub fn contract(&self) -> &contract::Contract {
+        &self.contract
+    }
+
     pub fn require_entry(&self) -> Result<()> {
+        if let Some(service) = self.module.services.first() {
+            return Err(Diagnostic::new(
+                "E0103",
+                service.name.span,
+                "서비스는 현재 검사와 스키마 생성만 지원합니다.",
+            ));
+        }
         if self.module.functions.iter().any(|f| f.name.text == "main") {
             return Ok(());
         }

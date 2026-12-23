@@ -7,6 +7,7 @@ use crate::{
 use std::collections::BTreeMap;
 mod declarations;
 mod selection;
+mod service;
 mod values;
 use declarations::Symbols;
 
@@ -71,6 +72,7 @@ fn unknown(name: &Name) -> Diagnostic {
 
 pub fn analyze(module: Module) -> Result<Program> {
     let symbols = Symbols::collect(&module)?;
+    let contract = symbols.contract(&module)?;
     let mut literals = BTreeMap::new();
     for f in &module.functions {
         let mut locals = Locals::default();
@@ -90,7 +92,11 @@ pub fn analyze(module: Module) -> Result<Program> {
             ));
         }
     }
-    Ok(Program { module, literals })
+    Ok(Program {
+        module,
+        literals,
+        contract,
+    })
 }
 
 #[derive(Clone)]

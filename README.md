@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 현재 문법 검사까지 지원합니다.
+[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 Protobuf 스키마를 생성할 수 있습니다. 서버 실행은 구현 중입니다.
 
 ```paca
 func main() {
@@ -33,7 +33,7 @@ python3 tools/check_syntax.py --style examples/*.paca
 ```sh
 ./paca check examples/hello.paca
 ./paca fmt --check examples/order.paca
-./paca check --syntax-only examples/catalog.paca
+./paca check examples/catalog.paca
 ./paca run examples/hello.paca
 ./paca run examples/decision.paca
 ./paca run examples/order.paca
@@ -112,6 +112,15 @@ service Catalog {
 }
 ```
 
+서비스 계약을 검사하고 `.proto`를 생성합니다. `-o`를 생략하면 표준 출력으로 내보냅니다.
+
+```sh
+./paca check examples/catalog.paca
+./paca schema proto examples/catalog.paca -o target/catalog.proto
+```
+
+필드 번호 중복, 경로 변수 누락, 잘못된 처리 함수와 오류 응답 누락을 빌드 전에 검사합니다. `GET`은 모든 요청 필드를 경로에서, `POST`는 JSON 본문에서 받도록 선언합니다. 현재 `message`에는 `bool`, `i32`, `i64`, `string`, `bytes` 필드를 쓸 수 있습니다.
+
 ## 코드 정리
 
 `./paca fmt --check examples/order.paca`는 파일을 바꾸지 않고 확인합니다. 정리가 필요하면 `S0102`와 종료 코드 `1`을 반환합니다. `./paca fmt examples/order.paca`는 문법이 맞는 파일의 들여쓰기, 공백과 줄바꿈을 정리합니다. 명시한 괄호와 주석을 유지하고, 토큰이 달라지면 원본을 교체하지 않습니다.
@@ -140,7 +149,7 @@ python3 -B -m unittest discover -s tests
 | 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
 | 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
 | 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
-| M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
+| 계약 검사 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
 | M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
 
 [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)에서 [의존성의 범위](docs/DEVELOPMENT_PLAN.md#2-의존성과-배포)와 [단계별 완료 조건](docs/DEVELOPMENT_PLAN.md#10-개발-순서)을 확인할 수 있습니다.

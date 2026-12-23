@@ -390,3 +390,54 @@ fn formatter_preserves_access_bits_and_protects_links() {
     );
     assert!(p.0.join("sym.paca").is_symlink());
 }
+
+#[test]
+fn schema_generation_works_offline_without_backend_and_preserves_prior_outputs() {
+    let p = Project::new();
+    let example = include_str!("../../examples/catalog.paca");
+    p.write(example);
+    let args = ["schema", "proto", "main.paca"];
+    let result = p.command().args(args).env("PATH", "").output().unwrap();
+    assert!(result.status.success() && result.stderr.is_empty());
+    assert!(
+        String::from_utf8_lossy(&result.stdout)
+            .contains("rpc GetItem (GetItemRequest) returns (Item);")
+    );
+    let publish = ["schema", "proto", "main.paca", "-o", "out.proto"];
+    let out = p.command().args(publish).output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty());
+    let path = p.0.join("out.proto");
+    assert_eq!(fs::read(&path).unwrap(), result.stdout);
+    let out = p
+        .command()
+        .args(args)
+        .args(["-o", "main.paca"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(fs::read_to_string(p.0.join("main.paca")).unwrap(), example);
+    p.write(example.replace("tag 2", "tag 1"));
+    let out = p.command().args(publish).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(fs::read(&path).unwrap(), result.stdout);
+}
+
+#[test]
+fn service_logic_is_testable_without_binding_a_socket() {
+    let p = Project::new();
+    p.write(concat!(
+        include_str!("../../examples/catalog.paca"),
+        r#"
+func testGetItem() -> bool {
+    match (getItem(GetItemRequest(id: 7))) {
+        case Ok(item) { return item.id == 7 and item.name == "pen" }
+        case Err(ItemError.InvalidId) { return false }
+        case Err(ItemError.Missing) { return false }
+    }
+}
+"#
+    ));
+    let out = p.command().args(["test", "main.paca"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"ok testGetItem\n1 passed, 0 failed\n");
+}

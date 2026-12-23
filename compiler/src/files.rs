@@ -124,3 +124,16 @@ pub fn replace_source(path: &Path, original: &[u8], formatted: &str) -> io::Resu
     }
     fs::rename(tmp, absolute)
 }
+
+pub fn publish(input: &Path, output: &Path, data: &[u8]) -> io::Result<()> {
+    let output = std::path::absolute(output)?;
+    verify_destination(input, &output)?;
+    let parent = output
+        .parent()
+        .ok_or_else(|| io::Error::other("출력 경로가 필요합니다."))?;
+    let dir = Scratch::new(parent)?;
+    let tmp = dir.0.join("output");
+    fs::write(&tmp, data)?;
+    verify_destination(input, &output)?;
+    fs::rename(tmp, output)
+}

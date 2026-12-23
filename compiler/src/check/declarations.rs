@@ -11,9 +11,6 @@ pub(super) struct Symbols<'a> {
 impl<'a> Symbols<'a> {
     pub fn collect(module: &'a Module) -> Result<Self> {
         let mut symbols = Self::default();
-        if let Some(s) = module.services.first() {
-            return Err(unsupported(s.name.span));
-        }
         for e in &module.enums {
             if symbols.enums.insert(&e.name.text, e).is_some() {
                 return Err(duplicate(&e.name));
@@ -21,9 +18,6 @@ impl<'a> Symbols<'a> {
             unique(e.cases.iter())?;
         }
         for r in &module.records {
-            if r.message {
-                return Err(unsupported(r.name.span));
-            }
             if symbols.enums.contains_key(r.name.text.as_str())
                 || symbols.records.insert(&r.name.text, r).is_some()
             {

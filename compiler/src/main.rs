@@ -2,7 +2,11 @@ mod files;
 mod native;
 use files::read_source;
 
-use paca::{Entry, check, diagnostic::quote};
+use paca::{
+    Entry, Schema, check,
+    diagnostic::{self, Diagnostic, Span, quote},
+};
+use std::io::Write;
 use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "Paca — native language prototype
@@ -10,6 +14,7 @@ const HELP: &str = "Paca — native language prototype
 Usage:
   paca check <file.paca> [--syntax-only]
   paca fmt <file.paca> [--check]
+  paca schema proto <file.paca> [-o <schema.proto>]
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
   paca test <file.paca> [--release]
@@ -23,6 +28,7 @@ enum Action {
     Syntax,
     Fmt,
     FmtCheck,
+    Schema(Schema),
     Build,
     Run,
     Test,
@@ -51,6 +57,10 @@ fn parse(
         }
         Some("check") => Action::Check,
         Some("fmt") => Action::Fmt,
+        Some("schema") => match args.next().as_deref().and_then(|x| x.to_str()) {
+            Some("proto") => Action::Schema(Schema::Proto),
+            _ => return Err(HELP.into()),
+        },
         Some("build") => Action::Build,
         Some("run") => Action::Run,
         Some("test") => Action::Test,
@@ -69,7 +79,9 @@ fn parse(
             Some("--release") if matches!(action, Action::Build | Action::Run | Action::Test) => {
                 release = true
             }
-            Some("-o") if action == Action::Build && output.is_none() => {
+            Some("-o")
+                if matches!(action, Action::Build | Action::Schema(_)) && output.is_none() =>
+            {
                 let path = args.next().ok_or("-o requires a path")?;
                 if path.is_empty() || path.to_string_lossy().starts_with('-') {
                     return Err("-o requires a path".into());
@@ -91,6 +103,50 @@ fn parse(
     }))
 }
 
+enum Task {
+    Nothing,
+    Format(String),
+    Schema(String),
+    Build(String),
+    Run(String),
+}
+
+fn prepare(action: Action, input: &[u8]) -> diagnostic::Result<Task> {
+    match action {
+        Action::Syntax => {
+            paca::parse(input)?;
+            Ok(Task::Nothing)
+        }
+        Action::Check => {
+            check(input)?;
+            Ok(Task::Nothing)
+        }
+        Action::Schema(kind) => Ok(Task::Schema(check(input)?.schema(kind)?)),
+        Action::Build => Ok(Task::Build(check(input)?.rust_source(Entry::Main)?)),
+        Action::Run => Ok(Task::Run(check(input)?.rust_source(Entry::Main)?)),
+        Action::Test => Ok(Task::Run(check(input)?.rust_source(Entry::Tests)?)),
+        Action::Fmt | Action::FmtCheck => {
+            let formatted = paca::format_source(input)?;
+            if formatted.as_bytes() == input {
+                return Ok(Task::Nothing);
+            }
+            if action == Action::FmtCheck {
+                let start = input
+                    .iter()
+                    .zip(formatted.as_bytes())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                return Err(Diagnostic::new(
+                    "S0102",
+                    Span { start, end: start },
+                    "포맷이 필요합니다. paca fmt로 정리하세요.",
+                ));
+            }
+            Ok(Task::Format(formatted))
+        }
+    }
+}
+
 fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let Some(options) = parse(env::args_os().skip(1), json)? else {
         return Ok(ExitCode::SUCCESS);
@@ -98,70 +154,35 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let path = &options.source;
     let filename = path.to_string_lossy();
     let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
-    if matches!(options.action, Action::Fmt | Action::FmtCheck) {
-        let formatted = match paca::format_source(&input) {
-            Ok(formatted) => formatted,
-            Err(err) => {
-                eprintln!("{}", err.render(&filename, &input, *json));
-                return Ok(ExitCode::FAILURE);
-            }
-        };
-        if formatted.as_bytes() != input {
-            if options.action == Action::FmtCheck {
-                let start = input
-                    .iter()
-                    .zip(formatted.as_bytes())
-                    .take_while(|(a, b)| a == b)
-                    .count();
-                let err = paca::diagnostic::Diagnostic::new(
-                    "S0102",
-                    paca::diagnostic::Span { start, end: start },
-                    "포맷이 필요합니다. paca fmt로 정리하세요.",
-                );
-                eprintln!("{}", err.render(&filename, &input, *json));
-                return Ok(ExitCode::FAILURE);
-            }
-            files::replace_source(path, &input, &formatted)
-                .map_err(|err| format!("{filename}: {err}"))?;
-        }
-        return Ok(ExitCode::SUCCESS);
-    }
-    if options.action == Action::Syntax {
-        if let Err(err) = paca::parse(&input) {
-            eprintln!("{}", err.render(&filename, &input, *json));
-            return Ok(ExitCode::FAILURE);
-        }
-        return Ok(ExitCode::SUCCESS);
-    }
-    let program = match check(&input) {
-        Ok(program) => program,
+    match prepare(options.action, &input) {
         Err(err) => {
             eprintln!("{}", err.render(&filename, &input, *json));
-            return Ok(ExitCode::FAILURE);
+            return Ok(if err.code.starts_with("E09") {
+                ExitCode::from(3)
+            } else {
+                ExitCode::FAILURE
+            });
         }
-    };
-    let entry = match options.action {
-        Action::Check | Action::Syntax | Action::Fmt | Action::FmtCheck => {
-            return Ok(ExitCode::SUCCESS);
+        Ok(Task::Nothing) => {}
+        Ok(Task::Format(formatted)) => files::replace_source(path, &input, &formatted)
+            .map_err(|err| format!("{filename}: {err}"))?,
+        Ok(Task::Schema(schema)) => {
+            if let Some(output) = options.output {
+                files::publish(path, &output, schema.as_bytes())
+                    .map_err(|err| format!("{}: {err}", output.display()))?;
+            } else {
+                std::io::stdout()
+                    .lock()
+                    .write_all(schema.as_bytes())
+                    .map_err(|e| e.to_string())?;
+            }
         }
-        Action::Test => Entry::Tests,
-        Action::Run | Action::Build => Entry::Main,
-    };
-    let source = match program.rust_source(entry) {
-        Ok(code) => code,
-        Err(err) => {
-            eprintln!("{}", err.render(&filename, &input, *json));
-            return Ok(ExitCode::FAILURE);
-        }
-    };
-    match options.action {
-        Action::Check | Action::Syntax | Action::Fmt | Action::FmtCheck => unreachable!(),
-        Action::Build => {
+        Ok(Task::Build(source)) => {
             let output = options.output.unwrap_or_else(|| path.with_extension(""));
             native::build(path, &source, &output, options.release)
                 .map_err(|e| format!("{}: {e}", output.display()))?;
         }
-        Action::Run | Action::Test => {
+        Ok(Task::Run(source)) => {
             let status = native::run(&source, options.release).map_err(|e| e.to_string())?;
             return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
         }
