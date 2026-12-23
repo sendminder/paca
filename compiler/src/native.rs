@@ -67,9 +67,15 @@ fn compile(
         ))
     {
         compiler.arg("-Clinker=rust-lld");
-        if release {
-            compiler.arg("-Cstrip=debuginfo");
-        }
+    }
+    if release {
+        // Ask Apple's linker directly. A standalone rustc can lack the LLVM
+        // search path for rust-objcopy and silently keep absolute library paths.
+        compiler.arg(if target == Target::Host && cfg!(target_os = "macos") {
+            "-Clink-arg=-Wl,-S"
+        } else {
+            "-Cstrip=debuginfo"
+        });
     }
     if program.web {
         let sdk = web_sdk(target)?;

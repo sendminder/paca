@@ -580,3 +580,69 @@ fn linux_target_is_explicit_and_only_valid_for_build() {
     );
     assert_eq!(fs::read(p.0.join("main")).unwrap(), b"existing");
 }
+
+#[test]
+fn output_matches_utf8_and_empty_literal_bytes() {
+    let p = Project::new();
+    p.write(
+        r#"func main() {
+    print("파카 🦙")
+    print("")
+    print("\\ \" {} //")
+}"#,
+    );
+    let result = p.command().args(["run", "main.paca"]).output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, "파카 🦙\n\n\\ \" {} //\n".as_bytes());
+    assert!(result.stderr.is_empty());
+}
+
+#[test]
+fn readonly_output_survives_executable_and_schema_publication() {
+    let p = Project::new();
+    let dest = p.0.join("protected");
+    fs::write(&dest, b"keep").unwrap();
+    let original = dest.metadata().unwrap().permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&dest, readonly).unwrap();
+    for args in [
+        &["build", "main.paca", "-o", "protected"][..],
+        &["schema", "proto", "main.paca", "-o", "protected"],
+    ] {
+        if args[0] == "build" {
+            p.write(include_bytes!("../../examples/hello.paca"));
+        } else {
+            p.write(include_bytes!("../../examples/catalog.paca"));
+        }
+        let result = p.command().args(args).output().unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("읽기 전용"));
+        assert_eq!(fs::read(&dest).unwrap(), b"keep");
+        assert!(dest.metadata().unwrap().permissions().readonly());
+    }
+    fs::set_permissions(dest, original).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn failing_backend_does_not_publish_partial_output() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Project::new();
+    p.write(include_bytes!("../../examples/hello.paca"));
+    let dest = p.0.join("main");
+    fs::write(&dest, b"old").unwrap();
+    let compiler = p.0.join("test-rustc");
+    fs::write(&compiler, b"#!/bin/sh\nwhile [ $# -gt 0 ]; do\n if [ \"$1\" = -o ]; then echo partial >\"$2\"; exit 1; fi\n shift\ndone\nexit 1\n").unwrap();
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = p
+        .command()
+        .args(["build", "main.paca"])
+        .env("RUSTC", compiler)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("네이티브 빌드 실패"));
+    assert_eq!(fs::read(&dest).unwrap(), b"old");
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 3);
+}

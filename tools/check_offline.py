@@ -89,6 +89,12 @@ with socket.socket() as sock:
         if (cache / "registry/src").exists() or (cache / "git/checkouts").exists():
             raise RuntimeError("Cargo populated a package source cache")
         hidden = [ROOT, work / "target", rustc.parent.parent, sdk, cache]
+        for binary in (["hello", "catalog"] if args.web else ["hello"]):
+            data = (work / binary).read_bytes()
+            for path in [work, *hidden]:
+                if os.fsencode(path) in data:
+                    raise RuntimeError(f"release {binary} includes local build path {path}")
+        print("Release build paths absent")
         runtime = guard(network=False, hidden=hidden)
         output = subprocess.check_output([*runtime, work / "hello"], env={}, cwd=work)
         if output != b"Hello, Paca!\n":

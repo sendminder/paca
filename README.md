@@ -178,7 +178,7 @@ python3 -B -m unittest discover -s tests
 | 단계 | 목표와 관련 문서 |
 |---|---|
 | 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
-| 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
+| 검증 완료 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 macOS arm64와 Linux x86-64 가상 머신에서 [오프라인 빌드와 독립 실행](docs/VERIFICATION.md) |
 | 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
 | 로컬 실행 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
 | M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크), [로컬 HTTP 예비 측정](benchmarks/http/results/README.md) |

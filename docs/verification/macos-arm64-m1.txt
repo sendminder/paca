@@ -1,0 +1,111 @@
+   Compiling paca v0.1.0-dev (<repository>/compiler)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running unittests src/lib.rs (target/debug/build/paca/dad531d17082816c/out/paca-dad531d17082816c)
+
+running 6 tests
+test diagnostic::tests::escaping_is_json_not_rust_source ... ok
+test lexer::tests::handles_escapes_and_utf8 ... ok
+test lexer::tests::positions_and_significant_newlines ... ok
+test tests::truncated_inputs_do_not_panic ... ok
+test tests::hello_and_diagnostic_match_manual ... ok
+test tests::invalid_programs ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/paca/c375e1109ddff348/out/paca-c375e1109ddff348)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/build/paca/4dac743e6d821bd1/out/cli-4dac743e6d821bd1)
+
+running 22 tests
+test check_does_not_build_or_need_a_backend ... ok
+test aliases_of_the_source_are_rejected ... ok
+test formatter_checks_without_writing_and_never_edits_invalid_input ... ok
+test compat_compares_snapshots_without_sdk_or_rustc ... ok
+test build_failure_never_replaces_files_or_runs_old_artifacts ... ok
+test diagnostic_streams_and_exit_codes ... ok
+test formatter_preserves_access_bits_and_protects_links ... ok
+test library_is_checkable_but_needs_an_entry_for_execution ... ok
+test readonly_output_survives_executable_and_schema_publication ... ok
+test linux_target_is_explicit_and_only_valid_for_build ... ok
+test schema_generation_works_offline_without_backend_and_preserves_prior_outputs ... ok
+test service_build_needs_the_optional_sdk_but_check_and_schema_do_not ... ok
+test syntax_only_checks_structure_without_type_checking ... ok
+test failing_backend_does_not_publish_partial_output ... ok
+test test_requires_at_least_one_valid_signature_before_invoking_rustc ... ok
+test output_matches_utf8_and_empty_literal_bytes ... ok
+test service_logic_is_testable_without_binding_a_socket ... ok
+test scalar_programs_use_native_control_flow_and_short_circuit_calls ... ok
+test new_creates_checkable_tested_starters_without_clobbering_existing_paths ... ok
+test test_discovers_named_bool_functions_skips_main_and_runs_after_failures ... ok
+test build_and_run_are_native_and_preserve_literal_data ... ok
+test native_programs_handle_success_typed_errors_and_options ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.22s
+
+     Running tests/compat.rs (target/debug/build/paca/a60c553dd7c89246/out/compat-a60c553dd7c89246)
+
+running 3 tests
+test distinguishes_proto_additions_from_tag_and_type_changes ... ok
+test detects_changes_to_existing_messages_and_both_protocols ... ok
+test does_not_depend_on_handler_names_order_or_source_formatting ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/format.rs (target/debug/build/paca/8dd80b1bada480df/out/format-8dd80b1bada480df)
+
+running 3 tests
+test maintains_nontrivial_grouping_and_comments ... ok
+test formats_calls_conditions_generics_comments_and_both_newline_styles ... ok
+test reference_programs_are_already_formatted ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/semantics.rs (target/debug/build/paca/e3c83807d6753734/out/semantics-e3c83807d6753734)
+
+running 6 tests
+test names_signatures_scopes_and_control_flow ... ok
+test ownership_tracks_both_continuing_and_returning_paths ... ok
+test match_checks_exhaustiveness_captures_and_move_paths ... ok
+test checking_never_coerces_variables_or_discards_return_values ... ok
+test records_and_enum_constructors_require_complete_named_fields ... ok
+test checked_calls_cannot_drop_errors ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/service.rs (target/debug/build/paca/e25e6e3d12ad364a/out/service-e25e6e3d12ad364a)
+
+running 6 tests
+test invalid_tags_and_unsupported_wire_types_fail_before_generation ... ok
+test protocol_requirements_follow_each_handlers_actual_exposure ... ok
+test proto_matches_the_service_documentation ... ok
+test openapi_distinguishes_post_bodies_path_parameters_and_wire_types ... ok
+test checks_handler_signatures_route_uniqueness_and_status_coverage ... ok
+test service_paths_are_bounded_even_with_indirect_calls ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/syntax.rs (target/debug/build/paca/8908d1ee979dcd57/out/syntax-8908d1ee979dcd57)
+
+running 5 tests
+test respects_grouping_and_statement_boundaries ... ok
+test parses_the_reference_programs_and_retains_service_contracts ... ok
+test nesting_is_bounded ... ok
+test combined_nesting_is_checked_before_recursive_analysis ... ok
+test arbitrary_bytes_and_truncated_services_return_bounded_diagnostics ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Compiling paca v0.1.0-dev (<temp>/compiler)
+    Finished `release` profile [optimized] target(s) in 4.42s
+ok testPickupWithoutAddress
+ok testAddressNeedsStock
+ok testGuestName
+3 passed, 0 failed
+Release build paths absent
+Isolated Darwin arm64 build OK
+HTTP catalog OK
+Packaged server OK

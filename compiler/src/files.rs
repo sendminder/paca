@@ -59,6 +59,12 @@ pub fn verify_destination(input: &Path, output: &Path) -> io::Result<()> {
             "출력 경로는 일반 파일이어야 합니다.",
         ));
     }
+    if metadata.permissions().readonly() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "읽기 전용 출력 파일을 덮어쓸 수 없습니다.",
+        ));
+    }
     #[cfg(unix)]
     let same = {
         let src = fs::metadata(input)?;

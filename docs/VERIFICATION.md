@@ -77,3 +77,44 @@ python3 -B tools/check_linux.py target/debug/paca --web
 - 최초 빌드에서는 웹 SDK가 Cargo 캐시의 절대 경로를 오류 위치에 기록했다. 빌드 도구에서 저장소, Cargo 캐시, 생성한 Rust 소스의 경로를 고정한 뒤 네 예제에서 임시 빌드 폴더, 저장소, 캐시 경로가 남아 있지 않음을 확인했다.
 - 별도 디스크, 호스트 공유 디렉터리와 외부 네트워크 장치가 없는 QEMU 11.2.0 TCG 가상 머신에 Alpine 3.25.1의 Linux 7.3.9-0-virt x86_64 커널을 부팅했다. 초기 파일 시스템에 BusyBox, musl, 검증할 프로그램과 예제를 넣었다. Rust 도구, Cargo 캐시와 웹 SDK는 넣지 않았다.
 - Linux용 Paca 컴파일러로 예제 여섯 개의 `check`와 `fmt --check`를 통과했다. `hello`는 `Hello, Paca!`를 출력했고 `order`에서 한글로 정상 결과와 두 오류가 출력됐다. `catalog`의 루프백 HTTP 요청은 상품 7에서 `{"id":7,"name":"pen"}`, 상품 8에서 404였다. `SIGTERM` 이후 종료 상태는 0이었다. 에뮬레이션 환경의 속도는 성능 비교에 사용하지 않았다.
+
+## M1 대상별 판정 · 2026-12-23
+
+macOS arm64와 에뮬레이션한 Linux x86-64에서 컴파일러와 앱을 각 대상 안에서 빌드했다. 같은 [명령행 시험](../compiler/tests/cli.rs)과 [입력 시험](../compiler/tests/syntax.rs)을 포함해 각각 51개가 통과했다. [macOS 결과](verification/macos-arm64-m1.txt)와 [Linux 가상 머신 출력](verification/linux-musl-m1.txt)을 보관한다. macOS 기록에서 임시 경로를 일반 이름으로 바꿨고 Linux 기록에서 터미널 색상 코드를 제거했다.
+
+| 확인한 동작 | 결과 |
+|---|---|
+| 독립 실행 | 두 환경에서 종료 상태 0과 `Hello, Paca!\n` 일치 |
+| 출력 데이터 | 한글, 이모지, 빈 문자열, 따옴표, 역슬래시, 중괄호와 `//`의 바이트 보존 |
+| 타입 오류 | `print(42)`에서 `E0201` 한 개, 상태 1. 원본 바이트 범위는 20–22, 한글 주석과 CRLF를 추가한 경우 36–38 |
+| 파일 보호 | 부분 파일을 남기고 실패한 백엔드, 도구 누락, 읽기 전용 파일과 소스 별칭에서 기존 내용 보존 |
+| 입력 한도 | 상품 예제를 매 바이트 경계에서 잘라 검사. 고정 시드로 만든 1,024쌍의 변경된 예제와 임의 바이트, 크기와 토큰 한도 초과를 검사 |
+
+### macOS에서 다시 실행하기
+
+```sh
+cargo test --tests --frozen
+./tools/build-web-sdk --offline
+python3 -B tools/check_offline.py --web
+```
+
+앞의 네트워크 격리 시험을 최신 구현에서 다시 실행했다. 기본 앱과 상품 서버에서 저장소, 임시 빌드 디렉터리, Rust 도구, SDK와 캐시의 절대 경로가 남지 않았음을 확인했다. macOS에서는 별도 디버그 정보 제거 도구를 실행할 때 LLVM 라이브러리를 찾지 못해 경로가 남을 수 있었다. 릴리스 빌드에서 링커에 `-S`를 전달하도록 변경했다.
+
+### Linux에서 직접 빌드한 조건
+
+위와 같은 QEMU와 Alpine 커널의 새 메모리 파일 시스템을 사용했다. 네트워크 장치와 호스트 공유 경로가 없었고 가상 머신 안에서 루프백도 껐다. 공식 Rust 1.100.1의 x86-64 musl용 rustc, Cargo, 표준 라이브러리, LLD 23.1.5와 도구 실행용 musl·libgcc를 넣었다. 미리 빌드한 Paca 컴파일러와 앱, 웹 SDK는 넣지 않았다. 소스 트리에는 `Cargo.toml`, `Cargo.lock`, `compiler/`, `examples/`와 회귀 시험에서 읽는 `docs/DEVELOPMENT_PLAN.md`를 포함했다.
+
+```sh
+export CARGO_HOME="$(mktemp -d)" CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=1
+cargo build --frozen
+for file in examples/*.paca; do target/debug/paca check "$file"; done
+target/debug/paca build examples/hello.paca --release -o app
+./app
+target/debug/paca run examples/hello.paca
+target/debug/paca test examples/checkout.paca
+cargo test --tests --frozen
+```
+
+Cargo 소스 캐시가 생성되지 않았다. 테스트 후 가상 머신 안에서 564,736바이트의 `app` 하나만 남긴 디렉터리를 `chroot`로 지정해 빈 환경에서 실행했다. 정적 바이너리 하나로 출력 대조에 성공했다. 이 검증은 물리 x86 서버의 부하 측정이나 Linux에서 웹 SDK 자체를 빌드한 결과를 포함하지 않는다.

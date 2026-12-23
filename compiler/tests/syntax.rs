@@ -70,3 +70,35 @@ fn combined_nesting_is_checked_before_recursive_analysis() {
     );
     assert_eq!(parse(input.as_bytes()).unwrap_err().code, "E0102");
 }
+
+#[test]
+fn arbitrary_bytes_and_truncated_services_return_bounded_diagnostics() {
+    fn exercise(bytes: &[u8]) {
+        if let Err(err) = paca::check(bytes) {
+            assert!(
+                err.span.start <= err.span.end && err.span.end <= bytes.len(),
+                "{err:?}"
+            );
+            let rendered = err.render("input.paca", bytes, true);
+            assert_eq!(rendered.lines().count(), 1);
+        }
+    }
+    let sample = include_bytes!("../../examples/catalog.paca");
+    for i in 0..=sample.len() {
+        exercise(&sample[..i]);
+    }
+    // Fixed seeds keep every failure reproducible on both target platforms.
+    let mut state = 0x4589_f6a1u32;
+    let mut next = || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 24) as u8
+    };
+    for i in 0..1024 {
+        let mut mutated = sample.to_vec();
+        let index = i % mutated.len();
+        mutated[index] = next();
+        exercise(&mutated);
+        let bytes: Vec<u8> = (0..next()).map(|_| next()).collect();
+        exercise(&bytes);
+    }
+}

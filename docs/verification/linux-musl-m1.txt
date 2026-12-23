@@ -1,0 +1,133 @@
+Linux 7.3.9-0-virt x86_64
+PACA_VM_START
+model name	: QEMU TCG CPU version 2.5+
+/libgcc.apk: OK
+1: lo: <LOOPBACK> mtu 65536 qdisc noqueue state DOWN qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-musl
+release: 1.100.1
+LLVM version: 23.1.5
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+LLD 23.1.5 (https://github.com/rust-lang/llvm-project.git 0a5579eb649d3634a9c30ac873300cc2944fa070) (compatible with GNU linkers)
+   Compiling paca v0.1.0-dev (/compiler)
+    Finished `dev` profile [unoptimized] target(s) in 32.57s
+paca 0.1.0-dev
+Hello, Paca!
+Hello, Paca!
+ok testPickupWithoutAddress
+ok testAddressNeedsStock
+ok testGuestName
+3 passed, 0 failed
+PACA_NATIVE_APP_OK
+   Compiling paca v0.1.0-dev (/compiler)
+    Finished `test` profile [unoptimized] target(s) in 41.04s
+     Running unittests src/lib.rs (target/debug/build/paca/c2bb786bd77735ef/out/paca-c2bb786bd77735ef)
+
+running 6 tests
+test diagnostic::tests::escaping_is_json_not_rust_source ... ok
+test lexer::tests::handles_escapes_and_utf8 ... ok
+test lexer::tests::positions_and_significant_newlines ... ok
+test tests::hello_and_diagnostic_match_manual ... ok
+test tests::invalid_programs ... ok
+test tests::truncated_inputs_do_not_panic ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running unittests src/main.rs (target/debug/build/paca/735d0caefade60d4/out/paca-735d0caefade60d4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/build/paca/690a2bf33611f46d/out/cli-690a2bf33611f46d)
+
+running 22 tests
+test aliases_of_the_source_are_rejected ... ok
+test build_and_run_are_native_and_preserve_literal_data ... ok
+test build_failure_never_replaces_files_or_runs_old_artifacts ... ok
+test check_does_not_build_or_need_a_backend ... ok
+test compat_compares_snapshots_without_sdk_or_rustc ... ok
+test diagnostic_streams_and_exit_codes ... ok
+test failing_backend_does_not_publish_partial_output ... ok
+test formatter_checks_without_writing_and_never_edits_invalid_input ... ok
+test formatter_preserves_access_bits_and_protects_links ... ok
+test library_is_checkable_but_needs_an_entry_for_execution ... ok
+test linux_target_is_explicit_and_only_valid_for_build ... ok
+test native_programs_handle_success_typed_errors_and_options ... ok
+test new_creates_checkable_tested_starters_without_clobbering_existing_paths ... ok
+test output_matches_utf8_and_empty_literal_bytes ... ok
+test readonly_output_survives_executable_and_schema_publication ... ok
+test scalar_programs_use_native_control_flow_and_short_circuit_calls ... ok
+test schema_generation_works_offline_without_backend_and_preserves_prior_outputs ... ok
+test service_build_needs_the_optional_sdk_but_check_and_schema_do_not ... ok
+test service_logic_is_testable_without_binding_a_socket ... ok
+test syntax_only_checks_structure_without_type_checking ... ok
+test test_discovers_named_bool_functions_skips_main_and_runs_after_failures ... ok
+test test_requires_at_least_one_valid_signature_before_invoking_rustc ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.37s
+
+     Running tests/compat.rs (target/debug/build/paca/78a4916bde5cb497/out/compat-78a4916bde5cb497)
+
+running 3 tests
+test detects_changes_to_existing_messages_and_both_protocols ... ok
+test distinguishes_proto_additions_from_tag_and_type_changes ... ok
+test does_not_depend_on_handler_names_order_or_source_formatting ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/format.rs (target/debug/build/paca/2e3c05a73429f127/out/format-2e3c05a73429f127)
+
+running 3 tests
+test formats_calls_conditions_generics_comments_and_both_newline_styles ... ok
+test maintains_nontrivial_grouping_and_comments ... ok
+test reference_programs_are_already_formatted ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/semantics.rs (target/debug/build/paca/228d1f4b53a1ab1f/out/semantics-228d1f4b53a1ab1f)
+
+running 6 tests
+test checked_calls_cannot_drop_errors ... ok
+test checking_never_coerces_variables_or_discards_return_values ... ok
+test match_checks_exhaustiveness_captures_and_move_paths ... ok
+test names_signatures_scopes_and_control_flow ... ok
+test ownership_tracks_both_continuing_and_returning_paths ... ok
+test records_and_enum_constructors_require_complete_named_fields ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/service.rs (target/debug/build/paca/5b4e121ca42e89ba/out/service-5b4e121ca42e89ba)
+
+running 6 tests
+test checks_handler_signatures_route_uniqueness_and_status_coverage ... ok
+test invalid_tags_and_unsupported_wire_types_fail_before_generation ... ok
+test openapi_distinguishes_post_bodies_path_parameters_and_wire_types ... ok
+test proto_matches_the_service_documentation ... ok
+test protocol_requirements_follow_each_handlers_actual_exposure ... ok
+test service_paths_are_bounded_even_with_indirect_calls ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/syntax.rs (target/debug/build/paca/4a39c29f0995c3c0/out/syntax-4a39c29f0995c3c0)
+
+running 5 tests
+test arbitrary_bytes_and_truncated_services_return_bounded_diagnostics ... ok
+test combined_nesting_is_checked_before_recursive_analysis ... ok
+test nesting_is_bounded ... ok
+test parses_the_reference_programs_and_retains_service_contracts ... ok
+test respects_grouping_and_statement_boundaries ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+PACA_NATIVE_TESTS_OK
+chroot /deployment:
+total 552
+-rwxr-xr-x    1 0        0           564736 Dec 23 04:52 app
+PACA_DEPLOY_OK
+PACA_VM_SUCCESS
+[  117.488830] reboot: Restarting system
