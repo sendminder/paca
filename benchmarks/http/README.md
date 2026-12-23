@@ -27,7 +27,7 @@ JSON Lines의 첫 줄은 환경, 이후 줄은 회차별 표본이다. 지연 �
 
 ## 원자료와 재집계
 
-[2026-12-23 측정 기록](results/README.md)에는 작업 16개와 64개를 사용한 두 실험의 모든 회차가 있다. 표는 Python 표준 라이브러리만으로 재생성할 수 있다.
+[2026-12-23 측정 기록](results/README.md)에는 작업 16개와 64개의 초기 실험, 전송 제한 추가 후 재측정과 짧은 확인 시험의 모든 회차가 있다. 이후 실행의 `modified_sources`는 측정 시작 시 관련 소스에 미커밋 변경이 있었는지를 나타낸다. 실행 파일과 SDK가 해당 소스에서 빌드됐는지는 별도로 확인한다. 표는 Python 표준 라이브러리만으로 재생성할 수 있다.
 
 ```sh
 python3 -B benchmarks/http/report.py benchmarks/http/results/*.jsonl

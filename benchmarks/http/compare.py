@@ -92,6 +92,8 @@ def main():
                 arch=platform.machine(), logical_cpus=os.cpu_count(), go=run(["go", "version"]),
                 paca=run([cli, "--version"]), rust=run(["rustc", "--version"]),
                 revision=run(["git", "rev-parse", "HEAD"]),
+                modified_sources=bool(run(["git", "status", "--porcelain", "--", "compiler",
+                                           "examples", "sdk/web", "benchmarks/http", "tools"])),
                 repeats=args.repeats, warmup_seconds=args.warmup, seconds=args.seconds,
                 workers=args.workers, network="loopback", tls=False, compression=False)
     if platform.system() == "Darwin":
