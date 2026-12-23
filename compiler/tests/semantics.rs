@@ -82,3 +82,119 @@ fn ownership_tracks_both_continuing_and_returning_paths() {
     check(format!("{lib}func f(x: string,b: bool) -> string {{ if (b) {{ return take(x) }}\nprint(x)\nreturn x }}").as_bytes()).unwrap();
     check(b"func f() { var x = \"old\"\nlet y = x\nx = \"new\"\nprint(x) }").unwrap();
 }
+
+#[test]
+fn records_and_enum_constructors_require_complete_named_fields() {
+    let prefix = "record Item { id: i32\nname: string }\nenum State { On\nOff }\n";
+    for (code, expr) in [
+        ("E0201", "Item(id: \"bad\", name: \"pen\")"),
+        ("E0208", "Item(id: 7)"),
+        ("E0203", "Item(id: 7, id: 8)"),
+        ("E0204", "Item(id: 7, title: \"pen\")"),
+        ("E0204", "State.Unknown"),
+        ("E0204", "Unknown.On"),
+        ("E0204", "item.other"),
+        ("E0204", "State(id: 1)"),
+        ("E0204", "Item.Unknown"),
+        ("E0208", "item.name.length"),
+    ] {
+        reject(
+            code,
+            &format!("{prefix}func test(item: Item) {{ let v = {expr} }}"),
+        );
+    }
+    for (code, input) in [
+        ("E0208", "record Node { next: Option<Node> }"),
+        ("E0208", "record A { next: B }\nrecord B { prev: A }"),
+        ("E0203", "record A { id: i32\nid: i32 }"),
+        ("E0204", "record A { id: Missing }"),
+        ("E0203", "record A { id: i32 }\nenum A { Id }"),
+        ("E0203", "enum State { On\nOn }"),
+        ("E0204", "func f(x: Unknown) { print(\"hi\") }"),
+    ] {
+        reject(code, input);
+    }
+    check(format!("{prefix}func f(item: Item) -> Item {{ print(item.name)\nreturn Item(name: \"pen\", id: item.id) }}").as_bytes()).unwrap();
+    reject(
+        "E0401",
+        &format!("{prefix}func f(item: Item) -> Item {{ let name = item.name\nreturn item }}"),
+    );
+}
+
+#[test]
+fn checked_calls_cannot_drop_errors() {
+    let order = include_str!("../../examples/order.paca");
+    check(order.as_bytes()).unwrap();
+    reject(
+        "E0301",
+        &order.replace("try checkQuantity", "checkQuantity"),
+    );
+    reject(
+        "E0303",
+        &order.replace("    OutOfStock", "    OutOfStock\n    SaleClosed"),
+    );
+    let prefix = "enum A { Bad }\nenum B { Bad }\nfunc fall() -> i32 fails A { fail A.Bad }\nfunc ok() -> i32 { return 1 }\n";
+    for (code, body) in [
+        ("E0301", "func f() { fall() }"),
+        ("E0301", "func f() -> i32 fails A { return fall() }"),
+        ("E0301", "func f() { let x = Some(fall()) }"),
+        ("E0302", "func f() -> i32 { return try fall() }"),
+        ("E0302", "func f() -> i32 fails B { return try fall() }"),
+        ("E0302", "func f() -> i32 fails A { return try ok() }"),
+        ("E0302", "func f() -> i32 fails A { fail B.Bad }"),
+        ("E0302", "func f() -> i32 fails Unknown { return 1 }"),
+        ("E0302", "func f() { fail A.Bad }"),
+        (
+            "E0303",
+            "func f() { match (fall()) { case Ok(_) { print(\"ok\") } } }",
+        ),
+        (
+            "E0304",
+            "func f() { match (fall()) { case Err(B.Bad) { print(\"bad\") } } }",
+        ),
+    ] {
+        reject(code, &format!("{prefix}{body}"));
+    }
+}
+
+#[test]
+fn match_checks_exhaustiveness_captures_and_move_paths() {
+    check(include_bytes!("../../examples/checkout.paca")).unwrap();
+    check(b"func f() -> bool { return Some(1) != None and None != Some(1) }").unwrap();
+    let prefix = "enum Flag { On\nOff }\n";
+    for (code, body) in [
+        ("E0201", "func f() { let x = None }"),
+        ("E0201", "func f() -> Option<i32> { return Some(true) }"),
+        (
+            "E0204",
+            "func f(x: Option<string>) { match (x) { case Some(v) { print(v) }\ncase None { print(v) } } }",
+        ),
+        (
+            "E0203",
+            "func f(x: Option<i32>) { match (x) { case Some(x) { print(\"a\") } } }",
+        ),
+        (
+            "E0303",
+            "func f(x: Option<i32>) { match (x) { case None { print(\"a\") } } }",
+        ),
+        (
+            "E0303",
+            "func f(x: Flag) { match (x) { case Flag.On { print(\"a\") } } }",
+        ),
+        (
+            "E0304",
+            "func f(x: Flag) { match (x) { case Flag.On { print(\"a\") }\ncase Flag.On { print(\"b\") } } }",
+        ),
+        (
+            "E0304",
+            "func f(x: Flag) { match (x) { case None { print(\"a\") } } }",
+        ),
+        (
+            "E0401",
+            "func f(x: Flag,a: string) { match (x) { case Flag.On { let y = a }\ncase Flag.Off { print(a) } }\nprint(a) }",
+        ),
+    ] {
+        reject(code, &format!("{prefix}{body}"));
+    }
+    check(format!("{prefix}func f(x: Flag,a: string) -> string {{ match (x) {{ case Flag.On {{ return a }}\ncase Flag.Off {{ print(a) }} }}\nreturn a }}").as_bytes()).unwrap();
+}

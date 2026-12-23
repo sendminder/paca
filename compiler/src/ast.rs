@@ -17,6 +17,8 @@ pub enum Type {
     Named(String),
     Option(Box<Type>),
     Secret(Box<Type>),
+    /// Internal type for a failing call inspected by a match. Never a user binding.
+    Fallible(Box<Type>, String),
 }
 
 #[derive(Debug)]

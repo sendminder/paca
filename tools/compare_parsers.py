@@ -43,6 +43,15 @@ def main():
                     raise SystemExit(
                         f"{example.name}: {operation}, expected {expected}, got "
                         f"{result.returncode}\n{result.stderr.decode(errors='replace')}")
+                # Removing delimiters may concatenate names into a different
+                # valid identifier. The checker must catch the new name or arity.
+                if (example.stem in {"order", "checkout"} and expected == 0
+                        and operation.startswith("drop pair")):
+                    result = subprocess.run([compiler, "check", filename],
+                                            capture_output=True, timeout=10)
+                    if result.returncode != 1 or not any(
+                            code in result.stderr for code in (b"E0204", b"E0205")):
+                        raise SystemExit(f"{example.name}: unexpected result for {operation}")
                 count += 1
     print(f"Both parsers agreed on {count} inputs.")
 

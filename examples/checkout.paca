@@ -12,3 +12,10 @@ func displayName(name: Option<string>) -> string {
         }
     }
 }
+
+func main() {
+    if (canCheckout(true, true, false)) {
+        print(displayName(Some("Paca")))
+    }
+    print(displayName(None))
+}

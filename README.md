@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. 함수, 지역 변수, 조건문, 정수 비교와 논리식을 지원합니다. 주문과 서비스 예제는 아직 문법 검사용입니다.
+[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 현재 문법 검사까지 지원합니다.
 
 ```paca
 func main() {
@@ -35,6 +35,8 @@ python3 tools/check_syntax.py --style examples/*.paca
 ./paca check --syntax-only examples/catalog.paca
 ./paca run examples/hello.paca
 ./paca run examples/decision.paca
+./paca run examples/order.paca
+./paca run examples/checkout.paca
 ./paca build examples/hello.paca --release -o target/hello
 ./target/hello
 cargo test --frozen
@@ -61,6 +63,16 @@ func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
     return Order(quantity: count)
 }
 ```
+
+`./paca run examples/order.paca`를 실행하면 세 가지 결과가 나옵니다.
+
+```text
+주문 가능
+수량은 1개 이상이어야 합니다.
+재고가 부족합니다.
+```
+
+`try`를 빼면 처리하지 않은 오류로 `E0301`이 발생합니다. `match`에서 오류 분기를 하나 빼면 `E0303`과 함께 빠진 경우를 알려 줍니다.
 
 ### 조건을 묶는 괄호
 

@@ -11,7 +11,9 @@ impl Type {
             Self::I64 => "i64".into(),
             Self::Text => "String".into(),
             Self::Bytes => "Vec<u8>".into(),
-            _ => unreachable!("unchecked type"),
+            Self::Named(name) => format!("T_{name}"),
+            Self::Option(inner) => format!("Option<{}>", inner.rust()),
+            Self::Secret(_) | Self::Fallible(..) => unreachable!("unchecked type"),
         }
     }
 }
@@ -21,6 +23,25 @@ impl Program {
         let mut code = String::from(
             "#![forbid(unsafe_code)]\n#![allow(non_snake_case, dead_code, unused, non_camel_case_types)]\n",
         );
+        for r in &self.module.records {
+            writeln!(code, "#[derive(PartialEq,Eq)]\nstruct T_{} {{", r.name.text).unwrap();
+            for f in &r.fields {
+                writeln!(code, "p_{}: {},", f.name.text, f.ty.rust()).unwrap();
+            }
+            code.push_str("}\n");
+        }
+        for e in &self.module.enums {
+            writeln!(
+                code,
+                "#[derive(PartialEq,Eq,Clone,Copy)]\nenum T_{} {{",
+                e.name.text
+            )
+            .unwrap();
+            for case in &e.cases {
+                writeln!(code, "V_{},", case.text).unwrap();
+            }
+            code.push_str("}\n");
+        }
         for f in &self.module.functions {
             let params = f
                 .params
@@ -28,21 +49,19 @@ impl Program {
                 .map(|p| format!("v_{}: {}", p.name.text, p.ty.rust()))
                 .collect::<Vec<_>>()
                 .join(", ");
-            writeln!(
-                code,
-                "fn f_{}({params}) -> {} {{",
-                f.name.text,
-                f.result.rust()
-            )
-            .unwrap();
-            self.block(&mut code, &f.body);
+            let result = match &f.fails {
+                Some(error) => format!("Result<{},T_{}>", f.result.rust(), error.text),
+                None => f.result.rust(),
+            };
+            writeln!(code, "fn f_{}({params}) -> {result} {{", f.name.text).unwrap();
+            self.block(&mut code, &f.body, f.fails.is_some());
             code.push_str("}\n");
         }
         code.push_str("fn main() { f_main() }\n");
         code
     }
 
-    fn block(&self, out: &mut String, body: &[Statement]) {
+    fn block(&self, out: &mut String, body: &[Statement], fallible: bool) {
         for statement in body {
             match &statement.kind {
                 StatementKind::Bind {
@@ -59,18 +78,34 @@ impl Program {
                 }
                 StatementKind::Call(call) => writeln!(out, "{};", self.expr(call)).unwrap(),
                 StatementKind::Return(value) => {
-                    writeln!(out, "return {};", self.expr(value)).unwrap()
+                    let text = self.expr(value);
+                    if fallible {
+                        writeln!(out, "return Ok({text});").unwrap();
+                    } else {
+                        writeln!(out, "return {text};").unwrap();
+                    }
                 }
                 StatementKind::If(test, yes, no) => {
                     writeln!(out, "if {} {{", self.expr(test)).unwrap();
-                    self.block(out, yes);
+                    self.block(out, yes, fallible);
                     if !no.is_empty() {
                         out.push_str("} else {\n");
-                        self.block(out, no);
+                        self.block(out, no, fallible);
                     }
                     out.push_str("}\n");
                 }
-                _ => unreachable!("unchecked statement"),
+                StatementKind::Fail(variant) => {
+                    writeln!(out, "return Err({});", variant.rust()).unwrap()
+                }
+                StatementKind::Match(value, arms) => {
+                    writeln!(out, "match {} {{", self.expr(value)).unwrap();
+                    for arm in arms {
+                        writeln!(out, "{} => {{", arm.pattern.rust()).unwrap();
+                        self.block(out, &arm.body, fallible);
+                        out.push_str("},\n");
+                    }
+                    out.push_str("}\n");
+                }
             }
         }
     }
@@ -100,7 +135,11 @@ impl Program {
             ExprKind::Compare(left, op, right) => {
                 format!("({} {op} {})", self.expr(left), self.expr(right))
             }
-            ExprKind::Call { name, args, .. } => {
+            ExprKind::Call {
+                name,
+                args,
+                propagate,
+            } => {
                 let args = args
                     .iter()
                     .map(|arg| self.expr(arg))
@@ -109,10 +148,50 @@ impl Program {
                 if name.text == "print" {
                     format!("println!(\"{{}}\", {args})")
                 } else {
-                    format!("f_{}({args})", name.text)
+                    format!(
+                        "f_{}({args}){}",
+                        name.text,
+                        if *propagate { "?" } else { "" }
+                    )
                 }
             }
-            _ => unreachable!("unchecked expression"),
+            ExprKind::Some(inner) => format!("Some({})", self.expr(inner)),
+            ExprKind::None => format!("None::<{}>", self.literals[&value.span.start].rust()),
+            ExprKind::Variant(v) => v.rust(),
+            ExprKind::Field(base, name) => format!("{}.p_{}", self.expr(base), name.text),
+            ExprKind::Init(name, fields) => {
+                let fields = fields
+                    .iter()
+                    .map(|(name, expr)| format!("p_{}: {}", name.text, self.expr(expr)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("(T_{} {{ {fields} }})", name.text)
+            }
+        }
+    }
+}
+
+impl Variant {
+    fn rust(&self) -> String {
+        format!("T_{}::V_{}", self.owner.text, self.item.text)
+    }
+}
+
+impl Pattern {
+    fn rust(&self) -> String {
+        let capture = |name: &Name| {
+            if name.text == "_" {
+                "_".to_owned()
+            } else {
+                format!("v_{}", name.text)
+            }
+        };
+        match self {
+            Self::Ok(name) => format!("Ok({})", capture(name)),
+            Self::Some(name) => format!("Some({})", capture(name)),
+            Self::None => "None".into(),
+            Self::Err(variant) => format!("Err({})", variant.rust()),
+            Self::Variant(variant) => variant.rust(),
         }
     }
 }

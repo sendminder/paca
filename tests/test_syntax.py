@@ -71,7 +71,8 @@ class SyntaxTests(unittest.TestCase):
                 self.assertIn("(", self.reject(code.encode())["expectedTokens"])
 
     def test_required_parentheses_in_reference_examples(self):
-        # These four reference files intentionally have no optional parentheses.
+        # Keep token boundaries. Deleting both delimiters without spaces can
+        # turn print(f(x)) into a syntactically valid call to printf(x).
         for filename in ("hello", "order", "catalog", "checkout"):
             data = (ROOT / f"examples/{filename}.paca").read_bytes()
             opens = []
@@ -84,7 +85,7 @@ class SyntaxTests(unittest.TestCase):
                         opens.append(start)
                     else:
                         left = opens.pop()
-                        self.reject(data[:left] + data[left + 1:start] + data[end:])
+                        self.reject(data[:left] + b" " + data[left + 1:start] + b" " + data[end:])
 
     def test_match_families(self):
         check(function("match (code) { case Status.On { start() }\ncase Status.Off { stop() } }"))

@@ -234,3 +234,52 @@ fn library_is_checkable_but_needs_an_entry_for_execution() {
         }
     }
 }
+
+#[test]
+fn native_programs_handle_success_typed_errors_and_options() {
+    let p = Project::new();
+    for (source, expected) in [
+        (
+            include_str!("../../examples/order.paca"),
+            "주문 가능\n수량은 1개 이상이어야 합니다.\n재고가 부족합니다.\n",
+        ),
+        (
+            include_str!("../../examples/checkout.paca"),
+            "Paca\nGuest\n",
+        ),
+        (
+            r#"record Item {
+    name: string
+    stock: Option<i32>
+}
+enum Error { Missing }
+func get(id: i32) -> Item fails Error {
+    if (id != 7) { fail Error.Missing }
+    return Item(stock: Some(42), name: "pen")
+}
+func lookup(id: i32) -> Item fails Error {
+    return try get(id)
+}
+func main() {
+    let empty: Option<string> = None
+    if (None == empty) { print("none") }
+    match (lookup(7)) {
+        case Ok(item) {
+            if (item.stock == Some(42)) { print(item.name) }
+        }
+        case Err(Error.Missing) { print("unexpected") }
+    }
+    match (Error.Missing) {
+        case Error.Missing { print("missing") }
+    }
+}"#,
+            "none\npen\nmissing\n",
+        ),
+    ] {
+        p.write(source);
+        let out = p.command().args(["run", "main.paca"]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+        assert!(out.stderr.is_empty());
+    }
+}

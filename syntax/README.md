@@ -63,7 +63,7 @@ func checkoutMessage(inStock: bool, pickup: bool, hasAddress: bool) -> string {
 - **같은 값의 분기** — 한 `match` 안에서는 `Ok`와 `Err`, `Some`과 `None`, 열거형의 항목 중 한 종류만 쓴다. 예를 들어 `case Ok(_)` 다음에는 `case Err(OrderError.OutOfStock)`를 쓴다. `case OrderError.OutOfStock`은 오류 열거형 자체를 검사할 때 쓴다.
 - **함수와 데이터** — 일반 함수는 위치 인자를 받고 `record`와 `message`는 필드 이름으로 생성한다. `case Ok(_)`의 밑줄은 성공 값을 쓰지 않는다는 뜻이다.
 - **서비스와 처리 함수** — [상품 예제](../examples/catalog.paca)의 `http GET "/v1/items/{id}" calls getItem`과 `grpc GetItem calls getItem`은 같은 함수를 가리킨다. `on ItemError.Missing http 404 grpc NOT_FOUND`는 오류 하나에 대한 외부 응답이다. `tag 1`은 필드 번호다.
-- **구문과 의미** — `print(42)`는 구문상 호출이다. 문자열만 받는 `print`의 타입 오류, 누락된 `try`, 불완전한 `match`, 자원 수명과 서비스 계약은 이후 컴파일러가 검사한다.
+- **구문과 의미** — `print(42)`는 구문상 호출이다. `paca check`는 문자열만 받는 `print`의 타입 오류, 처리하지 않은 실패와 불완전한 `match`를 검사한다. `--syntax-only`를 지정하면 문법만 검사한다.
 
 ## 문법표를 읽는 법
 

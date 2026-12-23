@@ -5,6 +5,10 @@ use crate::{
     diagnostic::{Diagnostic, Result, Span},
 };
 use std::collections::BTreeMap;
+mod declarations;
+mod selection;
+mod values;
+use declarations::Symbols;
 
 impl Type {
     fn label(&self) -> String {
@@ -17,14 +21,21 @@ impl Type {
             Self::Bytes => "bytes".into(),
             Self::Named(name) => name.clone(),
             Self::Option(t) => format!("Option<{}>", t.label()),
+            Self::Fallible(t, e) => format!("{} fails {e}", t.label()),
             Self::Secret(t) => format!("Secret<{}>", t.label()),
         }
     }
     fn is_number(&self) -> bool {
         matches!(self, Self::I32 | Self::I64)
     }
-    fn is_copy(&self) -> bool {
-        self.is_number() || *self == Self::Bool
+    fn option_depth(&self) -> usize {
+        let mut ty = self;
+        let mut depth = 0;
+        while let Self::Option(inner) = ty {
+            ty = inner;
+            depth += 1;
+        }
+        depth
     }
 }
 
@@ -58,49 +69,8 @@ fn unknown(name: &Name) -> Diagnostic {
     )
 }
 
-fn supported(ty: &Type, span: Span) -> Result<()> {
-    match ty {
-        Type::Unit | Type::Bool | Type::I32 | Type::I64 | Type::Text | Type::Bytes => Ok(()),
-        _ => Err(unsupported(span)),
-    }
-}
-
-#[derive(Default)]
-struct Symbols<'a> {
-    functions: BTreeMap<&'a str, &'a Function>,
-}
-
 pub fn analyze(module: Module) -> Result<Program> {
-    let mut symbols = Symbols::default();
-    if let Some(name) = module
-        .records
-        .first()
-        .map(|r| &r.name)
-        .or_else(|| module.enums.first().map(|e| &e.name))
-        .or_else(|| module.services.first().map(|s| &s.name))
-    {
-        return Err(unsupported(name.span));
-    }
-    for f in &module.functions {
-        let name = f.name.text.as_str();
-        if name == "print" || symbols.functions.insert(name, f).is_some() {
-            return Err(duplicate(&f.name));
-        }
-        if name == "main" && (!f.params.is_empty() || f.result != Type::Unit) {
-            return Err(Diagnostic::new(
-                "E0205",
-                f.name.span,
-                "진입점은 func main() 형식으로 선언하세요.",
-            ));
-        }
-        if let Some(error) = &f.fails {
-            return Err(unsupported(error.span));
-        }
-        supported(&f.result, f.name.span)?;
-        for param in &f.params {
-            supported(&param.ty, param.name.span)?;
-        }
-    }
+    let symbols = Symbols::collect(&module)?;
     let mut literals = BTreeMap::new();
     for f in &module.functions {
         let mut locals = Locals::default();
@@ -161,9 +131,9 @@ impl Locals {
     }
 
     // A parent binding is usable after a branch only when it is live on all continuing paths.
-    fn join(&mut self, yes: &Self, no: &Self, yes_returns: bool, no_returns: bool) {
+    fn merge(&mut self, branch: &Self, first: bool) {
         for (name, local) in &mut self.0 {
-            local.moved = (!yes_returns && yes.0[name].moved) || (!no_returns && no.0[name].moved);
+            local.moved = (!first && local.moved) || branch.0[name].moved;
         }
     }
 }
@@ -173,6 +143,13 @@ enum Use {
     Read,
     Move,
     Discard,
+    Select,
+}
+
+impl Use {
+    fn consumes(self) -> bool {
+        matches!(self, Self::Move | Self::Select)
+    }
 }
 
 struct Checker<'a, 'b> {
@@ -200,7 +177,7 @@ impl Checker<'_, '_> {
                     value,
                 } => {
                     if let Some(t) = ty {
-                        supported(t, name.span)?;
+                        self.symbols.validate(t, name.span)?;
                     }
                     let actual = self.expr(value, locals, ty.as_ref(), Use::Move)?;
                     locals.declare(name, actual, *mutable)?;
@@ -237,10 +214,28 @@ impl Checker<'_, '_> {
                     let (mut left, mut right) = (locals.clone(), locals.clone());
                     let left_returns = self.block(yes, &mut left)?;
                     let right_returns = self.block(no, &mut right)?;
-                    locals.join(&left, &right, left_returns, right_returns);
+                    if !left_returns {
+                        locals.merge(&left, true);
+                    }
+                    if !right_returns {
+                        locals.merge(&right, left_returns);
+                    }
                     returns = left_returns && right_returns;
                 }
-                _ => return Err(unsupported(stmt.span)),
+                StatementKind::Fail(variant) => {
+                    self.symbols.variant(variant)?;
+                    if self.function.fails.as_ref().map(|n| &n.text) != Some(&variant.owner.text) {
+                        return Err(Diagnostic::new(
+                            "E0302",
+                            variant.owner.span,
+                            "fail 값이 함수의 fails 선언과 일치하지 않습니다.",
+                        ));
+                    }
+                    returns = true;
+                }
+                StatementKind::Match(value, arms) => {
+                    returns = self.selection(value, arms, locals)?
+                }
             }
         }
         Ok(returns)
@@ -307,7 +302,7 @@ impl Checker<'_, '_> {
                         format!("이미 이동한 값 '{}'을 다시 사용할 수 없습니다.", name.text),
                     ));
                 }
-                local.moved = usage == Use::Move && !local.ty.is_copy();
+                local.moved = usage.consumes() && !self.symbols.is_copy(&local.ty);
                 local.ty.clone()
             }
             ExprKind::Not(value) => {
@@ -323,7 +318,7 @@ impl Checker<'_, '_> {
             }
             ExprKind::Compare(a, op, b) => {
                 // A literal carries no effects, so infer its type from the other side first.
-                let ty = if is_literal(a) {
+                let ty = if hint_needed(a) > hint_needed(b) {
                     let ty = self.expr(b, locals, None, Use::Read)?;
                     self.expr(a, locals, Some(&ty), Use::Read)?
                 } else {
@@ -354,10 +349,14 @@ impl Checker<'_, '_> {
                 args,
                 propagate,
             } => {
-                if *propagate {
-                    return Err(unsupported(name.span));
-                }
                 if name.text == "print" {
+                    if *propagate {
+                        return Err(Diagnostic::new(
+                            "E0302",
+                            name.span,
+                            "print에 try를 사용할 수 없습니다.",
+                        ));
+                    }
                     let [arg] = args.as_slice() else {
                         return Err(arity(name, 1, args.len()));
                     };
@@ -390,9 +389,37 @@ impl Checker<'_, '_> {
                 for (arg, param) in args.iter().zip(&f.params) {
                     self.expr(arg, locals, Some(&param.ty), Use::Move)?;
                 }
-                f.result.clone()
+                self.call_result(f, name, *propagate, usage)?
             }
-            _ => return Err(unsupported(expr.span)),
+            ExprKind::Some(inner) => {
+                let hint = match hint {
+                    Some(Type::Option(t)) => Some(t.as_ref()),
+                    _ => None,
+                };
+                let ty = self.expr(inner, locals, hint, Use::Move)?;
+                if ty.option_depth() >= 48 {
+                    return Err(Diagnostic::new(
+                        "E0102",
+                        expr.span,
+                        "Option의 중첩 한도를 초과했습니다.",
+                    ));
+                }
+                Type::Option(Box::new(ty))
+            }
+            ExprKind::None => {
+                let Some(Type::Option(inner)) = hint else {
+                    return Err(Diagnostic::new(
+                        "E0201",
+                        expr.span,
+                        "None의 타입을 결정하려면 Option<T> 타입을 지정하세요.",
+                    ));
+                };
+                self.literals.insert(expr.span.start, (**inner).clone());
+                Type::Option(inner.clone())
+            }
+            ExprKind::Variant(variant) => self.symbols.variant(variant)?,
+            ExprKind::Init(name, fields) => self.initializer(name, fields, locals)?,
+            ExprKind::Field(base, name) => self.field(base, name, locals, usage)?,
         })
     }
 }
@@ -408,11 +435,13 @@ fn arity(name: &Name, expected: usize, actual: usize) -> Diagnostic {
     )
 }
 
-fn is_literal(expr: &Expr) -> bool {
+// Only effect-free literal trees can be checked out of evaluation order.
+fn hint_needed(expr: &Expr) -> u8 {
     match &expr.kind {
-        ExprKind::Int(_) => true,
-        ExprKind::Group(inner) => is_literal(inner),
-        _ => false,
+        ExprKind::Int(_) => 1,
+        ExprKind::None => 2,
+        ExprKind::Some(inner) | ExprKind::Group(inner) => hint_needed(inner),
+        _ => 0,
     }
 }
 

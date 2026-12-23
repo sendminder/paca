@@ -35,3 +35,9 @@ func orderStatus(quantity: i32, stock: i32) -> string {
         }
     }
 }
+
+func main() {
+    print(orderStatus(2, 3))
+    print(orderStatus(0, 3))
+    print(orderStatus(4, 3))
+}
