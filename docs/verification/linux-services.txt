@@ -1,0 +1,36 @@
+Linux 7.3.9-0-virt x86_64
+PACA_VM_START
+model name	: QEMU TCG CPU version 2.5+
+paca 0.1.0-dev
+checked /examples/catalog.paca
+checked /examples/checkout.paca
+checked /examples/decision.paca
+checked /examples/echo.paca
+checked /examples/hello.paca
+checked /examples/order.paca
+Hello, Paca!
+주문 가능
+수량은 1개 이상이어야 합니다.
+재고가 부족합니다.
+Paca HTTP listening on 127.0.0.1:8080
+Paca gRPC listening on 127.0.0.1:9090
+{"id":7,"name":"pen"}
+  HTTP/1.1 404 Not Found
+wget: server returned error: HTTP/1.1 404 Not Found
+GET /v1/items/7 -> HTTP 200
+GET /v1/items/0 -> HTTP 400
+GET /v1/items/8 -> HTTP 404
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 0
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 3
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 5
+/catalog.v1.Catalog/GetItem timeout=0n -> gRPC 4
+/catalog.v1.Catalog/GetItem timeout=bad -> gRPC 3
+/catalog.v1.Catalog/GetItem timeout=3S -> gRPC 0
+PACA_VM_HTTP_OK
+Paca HTTP listening on 127.0.0.1:8080
+Paca gRPC listening on 127.0.0.1:9090
+POST /v1/echo -> HTTP 200
+/echo.v1.Echo/EchoPayload timeout=3S -> gRPC 0
+PACA_VM_PROBE_OK
+PACA_VM_SUCCESS
+[    2.530161] reboot: Restarting system

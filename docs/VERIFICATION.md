@@ -118,3 +118,19 @@ cargo test --tests --frozen
 ```
 
 Cargo 소스 캐시가 생성되지 않았다. 테스트 후 가상 머신 안에서 564,736바이트의 `app` 하나만 남긴 디렉터리를 `chroot`로 지정해 빈 환경에서 실행했다. 정적 바이너리 하나로 출력 대조에 성공했다. 이 검증은 물리 x86 서버의 부하 측정이나 Linux에서 웹 SDK 자체를 빌드한 결과를 포함하지 않는다.
+
+## 독립 실행형 HTTP·gRPC 클라이언트
+
+[검증용 Go 클라이언트](../tools/probe/main.go)는 Go 1.25.0 표준 라이브러리로 빌드했다. 기본 설정은 `127.0.0.1`의 HTTP 8080, gRPC 9090이다. Python이 없는 Linux 실행 환경으로 옮겨서 쓸 수 있다. 클라이언트는 두 예제에 해당하는 고정 Protobuf 바이트와 비압축 단건 프레임만 알고 있다. 일반 스키마 호환성은 별도의 생성 클라이언트로 검증한다.
+
+```sh
+go build -trimpath -o target/probe tools/probe/main.go
+python3 -B tools/check_web.py target/debug/paca --release --probe target/probe
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o target/probe-linux tools/probe/main.go
+```
+
+Linux x86-64 가상 머신에서 상품 서버를 시작한 뒤 `./probe-linux catalog`를 실행했다. 서버를 종료한 뒤 에코 서버를 시작해 `./probe-linux echo`도 실행했다. [가상 머신의 실행 출력](verification/linux-services.txt)을 남겼다.
+
+- 상품 7·0·8의 HTTP 상태가 차례로 200·400·404였고 gRPC 최종 상태는 0·3·5였다. 응답의 미디어 타입과 HTTP 버전을 대조했다.
+- 유효한 상품 번호 7에 `grpc-timeout: 0n`을 지정하면 `DEADLINE_EXCEEDED`, 단위가 잘못된 `bad`를 보내면 `INVALID_ARGUMENT`였다. 이후 정상 요청은 `OK`였다.
+- 에코 서버에서 HTTP JSON과 gRPC Protobuf에 보낸 값이 돌아왔다. 두 서버 모두 종료 신호 후 상태 0으로 끝났다.

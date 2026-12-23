@@ -145,6 +145,7 @@ def main():
     parser.add_argument("compiler", type=Path)
     parser.add_argument("--grpc", action="store_true", help="requires grpcio and grpcio-tools")
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--probe", type=Path, help="also run the Go probe against each service")
     args = parser.parse_args()
     compiler = args.compiler.resolve(strict=True)
     with TemporaryDirectory(prefix="paca service ") as tmp:
@@ -166,6 +167,9 @@ def main():
                 http_test(addresses["HTTP"])
                 if args.grpc:
                     rpc_test(addresses["gRPC"])
+                if args.probe:
+                    subprocess.run([args.probe.resolve(strict=True), "-http", addresses["HTTP"].split(":")[1],
+                                    "-grpc", addresses["gRPC"].split(":")[1], name], check=True, timeout=60)
     print("Clean server shutdown OK")
 
 
