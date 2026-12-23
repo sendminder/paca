@@ -1,0 +1,63 @@
+name,version,license,build_script,proc_macro,sha256,source
+anyhow,1.0.105,MIT OR Apache-2.0,True,False,2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902,https://crates.io/crates/anyhow/1.0.105
+atomic-waker,1.1.2,Apache-2.0 OR MIT,False,False,1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0,https://crates.io/crates/atomic-waker/1.1.2
+base64,0.22.1,MIT OR Apache-2.0,False,False,72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6,https://crates.io/crates/base64/0.22.1
+bytes,1.12.2,MIT,False,False,776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c,https://crates.io/crates/bytes/1.12.2
+either,1.19.0,MIT OR Apache-2.0,False,False,0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be,https://crates.io/crates/either/1.19.0
+equivalent,1.0.3,Apache-2.0 OR MIT,False,False,00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826,https://crates.io/crates/equivalent/1.0.3
+errno,0.3.15,MIT OR Apache-2.0,False,False,e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776,https://crates.io/crates/errno/0.3.15
+fnv,1.0.7,Apache-2.0 / MIT,False,False,3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1,https://crates.io/crates/fnv/1.0.7
+futures-channel,0.3.34,MIT OR Apache-2.0,False,False,b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4,https://crates.io/crates/futures-channel/0.3.34
+futures-core,0.3.34,MIT OR Apache-2.0,False,False,92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e,https://crates.io/crates/futures-core/0.3.34
+futures-sink,0.3.34,MIT OR Apache-2.0,False,False,1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d,https://crates.io/crates/futures-sink/0.3.34
+h2,0.4.21,MIT,False,False,b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8,https://crates.io/crates/h2/0.4.21
+hashbrown,0.17.2,MIT OR Apache-2.0,False,False,735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc,https://crates.io/crates/hashbrown/0.17.2
+http,1.6.0,MIT OR Apache-2.0,False,False,a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05,https://crates.io/crates/http/1.6.0
+http-body,1.1.0,MIT,False,False,ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c,https://crates.io/crates/http-body/1.1.0
+http-body-util,0.1.5,MIT,False,False,23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c,https://crates.io/crates/http-body-util/0.1.5
+httparse,1.10.1,MIT OR Apache-2.0,True,False,6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87,https://crates.io/crates/httparse/1.10.1
+httpdate,1.0.4,MIT OR Apache-2.0,False,False,62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3,https://crates.io/crates/httpdate/1.0.4
+hyper,1.13.1,MIT,False,False,0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c,https://crates.io/crates/hyper/1.13.1
+hyper-util,0.1.22,MIT,False,False,94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a,https://crates.io/crates/hyper-util/0.1.22
+indexmap,2.15.0,Apache-2.0 OR MIT,False,False,79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78,https://crates.io/crates/indexmap/2.15.0
+itertools,0.15.0,MIT OR Apache-2.0,False,False,8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc,https://crates.io/crates/itertools/0.15.0
+itoa,1.0.19,MIT OR Apache-2.0,False,False,3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4,https://crates.io/crates/itoa/1.0.19
+libc,0.2.192,MIT OR Apache-2.0,True,False,8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308,https://crates.io/crates/libc/0.2.192
+memchr,2.8.4,Unlicense OR MIT,False,False,4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36,https://crates.io/crates/memchr/2.8.4
+mio,1.2.6,MIT,False,False,2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b,https://crates.io/crates/mio/1.2.6
+percent-encoding,2.3.2,MIT OR Apache-2.0,False,False,9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220,https://crates.io/crates/percent-encoding/2.3.2
+pin-project,1.2.0,Apache-2.0 OR MIT,False,False,a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9,https://crates.io/crates/pin-project/1.2.0
+pin-project-internal,1.2.0,Apache-2.0 OR MIT,False,True,358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756,https://crates.io/crates/pin-project-internal/1.2.0
+pin-project-lite,0.2.19,Apache-2.0 OR MIT,False,False,f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe,https://crates.io/crates/pin-project-lite/0.2.19
+proc-macro2,1.0.107,MIT OR Apache-2.0,True,False,985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9,https://crates.io/crates/proc-macro2/1.0.107
+prost,0.14.6,Apache-2.0,False,False,3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4,https://crates.io/crates/prost/0.14.6
+prost-derive,0.14.6,Apache-2.0,False,True,1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d,https://crates.io/crates/prost-derive/0.14.6
+quote,1.0.47,MIT OR Apache-2.0,True,False,1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001,https://crates.io/crates/quote/1.0.47
+serde,1.0.230,MIT OR Apache-2.0,True,False,8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9,https://crates.io/crates/serde/1.0.230
+serde_core,1.0.230,MIT OR Apache-2.0,True,False,10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28,https://crates.io/crates/serde_core/1.0.230
+serde_derive,1.0.230,MIT OR Apache-2.0,False,True,b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e,https://crates.io/crates/serde_derive/1.0.230
+serde_json,1.0.157,MIT OR Apache-2.0,True,False,debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc,https://crates.io/crates/serde_json/1.0.157
+signal-hook-registry,1.4.9,MIT OR Apache-2.0,False,False,e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34,https://crates.io/crates/signal-hook-registry/1.4.9
+slab,0.4.12,MIT,False,False,0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5,https://crates.io/crates/slab/0.4.12
+smallvec,1.16.7,MIT OR Apache-2.0,False,False,a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b,https://crates.io/crates/smallvec/1.16.7
+socket2,0.6.7,MIT OR Apache-2.0,False,False,6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b,https://crates.io/crates/socket2/0.6.7
+syn,2.0.119,MIT OR Apache-2.0,False,False,872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297,https://crates.io/crates/syn/2.0.119
+syn,3.0.10,MIT OR Apache-2.0,False,False,4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79,https://crates.io/crates/syn/3.0.10
+sync_wrapper,1.0.3,Apache-2.0,False,False,38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb,https://crates.io/crates/sync_wrapper/1.0.3
+tokio,1.55.0,MIT,False,False,ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e,https://crates.io/crates/tokio/1.55.0
+tokio-macros,2.7.2,MIT,False,True,78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e,https://crates.io/crates/tokio-macros/2.7.2
+tokio-stream,0.1.19,MIT,False,False,a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b,https://crates.io/crates/tokio-stream/0.1.19
+tokio-util,0.7.20,MIT,False,False,e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b,https://crates.io/crates/tokio-util/0.7.20
+tonic,0.14.11,MIT,False,False,1dfb7aff91a5e87d127cd57d64b28c318ecce73f8c494cdfa3dede165eaa5064,https://crates.io/crates/tonic/0.14.11
+tonic-prost,0.14.11,MIT,False,False,8b9b1c05c69c6c411668895468406dc13fe15785ca349e50d3817ccc24b21dbc,https://crates.io/crates/tonic-prost/0.14.11
+tower-layer,0.3.3,MIT,False,False,121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e,https://crates.io/crates/tower-layer/0.3.3
+tower-service,0.3.3,MIT,False,False,8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3,https://crates.io/crates/tower-service/0.3.3
+tracing,0.1.45,MIT,False,False,9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77,https://crates.io/crates/tracing/0.1.45
+tracing-attributes,0.1.32,MIT,False,True,a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64,https://crates.io/crates/tracing-attributes/0.1.32
+tracing-core,0.1.37,MIT,False,False,35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f,https://crates.io/crates/tracing-core/0.1.37
+unicode-ident,1.0.27,(MIT OR Apache-2.0) AND Unicode-3.0,False,False,a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563,https://crates.io/crates/unicode-ident/1.0.27
+wasi,0.11.1+wasi-snapshot-preview1,Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT,False,False,ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b,https://crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1
+windows-link,0.2.1,MIT OR Apache-2.0,False,False,f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5,https://crates.io/crates/windows-link/0.2.1
+windows-link,0.101.0,MIT OR Apache-2.0,False,False,f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4,https://crates.io/crates/windows-link/0.101.0
+windows-sys,0.61.2,MIT OR Apache-2.0,False,False,ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc,https://crates.io/crates/windows-sys/0.61.2
+zmij,1.0.23,MIT,True,False,29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b,https://crates.io/crates/zmij/1.0.23

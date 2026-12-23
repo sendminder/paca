@@ -3,24 +3,7 @@ use super::*;
 use crate::contract as wire;
 use std::collections::BTreeSet;
 
-const GRPC_ERRORS: [&str; 16] = [
-    "CANCELLED",
-    "UNKNOWN",
-    "INVALID_ARGUMENT",
-    "DEADLINE_EXCEEDED",
-    "NOT_FOUND",
-    "ALREADY_EXISTS",
-    "PERMISSION_DENIED",
-    "RESOURCE_EXHAUSTED",
-    "FAILED_PRECONDITION",
-    "ABORTED",
-    "OUT_OF_RANGE",
-    "UNIMPLEMENTED",
-    "INTERNAL",
-    "UNAVAILABLE",
-    "DATA_LOSS",
-    "UNAUTHENTICATED",
-];
+use crate::contract::GRPC_ERRORS;
 
 fn error(code: &'static str, at: &Name, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(code, at.span, message)

@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 OpenAPI와 Protobuf 스키마를 생성할 수 있습니다. 서버 실행은 구현 중입니다.
+[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 OpenAPI와 Protobuf 스키마를 생성할 수 있습니다. [상품 서비스](examples/catalog.paca)는 실행 파일 하나로 로컬 REST와 단건 gRPC 요청을 처리합니다.
 
 ```paca
 func main() {
@@ -48,7 +48,7 @@ cargo test --frozen
 
 `check --syntax-only`는 문법 초안 0.2 전체를 읽습니다. `check`는 타입과 지원 범위까지 확인하며 앱 실행 파일을 만들지 않습니다. `print(42)`는 `E0201`로 거부합니다. `--format json`으로 원본 UTF-8 바이트 위치와 기대 타입을 받을 수 있습니다.
 
-`main`이 없는 함수 파일도 `check`로 검사할 수 있습니다. 실행 파일에는 인자와 반환값이 없는 `func main()`이 필요합니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
+`main`이 없는 함수 파일도 `check`로 검사할 수 있습니다. 일반 실행 파일의 진입점은 인자와 반환값이 없는 `func main()`입니다. 서비스는 `service` 선언을 진입점으로 사용합니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
 
 ## Paca 코드 읽기
 
@@ -112,6 +112,18 @@ service Catalog {
 }
 ```
 
+개발용 서버는 `127.0.0.1`에서만 수신합니다. 웹 SDK를 한 번 준비한 뒤 서버를 빌드하고 실행합니다.
+
+```sh
+./tools/build-web-sdk
+./paca build examples/catalog.paca --release -o target/catalog
+./target/catalog
+```
+
+다른 터미널에서 `curl -i http://127.0.0.1:8080/v1/items/7`을 실행하면 `200`과 `{"id":7,"name":"pen"}`을 받습니다. 같은 프로세스가 `127.0.0.1:9090`의 `catalog.v1.Catalog/GetItem`도 처리합니다. 포트는 `PACA_HTTP_PORT`와 `PACA_GRPC_PORT`로 바꿀 수 있습니다. 종료는 `Ctrl+C`입니다.
+
+**의존성 범위** — 컴파일러는 Rust 표준 라이브러리만 사용합니다. 서비스 앱은 패키지를 선택하거나 설치하지 않습니다. [웹 SDK](sdk/web/README.md)를 처음 만들 때 Python 3와 네트워크가 필요합니다. [잠금 파일](sdk/web/Cargo.lock)의 외부 패키지 62개는 빌드 도구와 다른 플랫폼용 항목을 포함합니다. [구성품 목록](sdk/web/COMPONENTS.csv)에서 버전과 라이선스를 확인할 수 있습니다. SDK 준비 후에는 앱 빌드에 다운로드가 필요 없습니다.
+
 서비스 계약을 검사하고 OpenAPI 3.1.1 문서와 `.proto`를 생성합니다. `-o`를 생략하면 표준 출력으로 내보냅니다.
 
 ```sh
@@ -153,7 +165,7 @@ python3 -B -m unittest discover -s tests
 | 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
 | 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
 | 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
-| 계약 검사 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
+| 로컬 실행 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
 | M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
 
 [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)에서 [의존성의 범위](docs/DEVELOPMENT_PLAN.md#2-의존성과-배포)와 [단계별 완료 조건](docs/DEVELOPMENT_PLAN.md#10-개발-순서)을 확인할 수 있습니다.

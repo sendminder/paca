@@ -10,7 +10,7 @@ Paca는 AI가 읽고 고치기 쉬운 코드로 안전한 웹 서비스를 만�
 >
 > 깨끗한 개발 환경에 준비된 도구 모음만 설치한 뒤 네트워크를 끈다. `main.paca`를 검사하고 네이티브 실행 파일로 빌드한다. 도구 모음이 없는 같은 대상 환경에서 실행해 `Hello, Paca!` 한 줄을 확인한다.
 
-이 문서의 언어 규칙과 명령은 단계별 **목표 사양**이다. M1의 `check`, `build`, `run`을 구현했다. Rust 파서는 `check --syntax-only`로 0.2 문법 전체를 검사한다. [예제](../examples)와 [문법 검사기](../tools/check_syntax.py)는 지금 확인할 수 있다. macOS arm64에서 첫 네이티브 실행 파일을 검증했다. 서버와 성능 비교는 아직 준비 중이다. 이 문서의 셸 명령은 저장소 루트에서 실행한다. 아래에서 **목표**는 프로젝트의 방향, **제안**은 실험으로 바꿀 수 있는 초기 선택, **통과 조건**은 단계 완료에 필요한 증거를 뜻한다.
+이 문서의 언어 규칙과 명령은 단계별 **목표 사양**이다. M1의 `check`, `build`, `run`을 구현했다. Rust 파서는 `check --syntax-only`로 0.2 문법 전체를 검사한다. [예제](../examples)와 [문법 검사기](../tools/check_syntax.py)는 지금 확인할 수 있다. macOS arm64에서 첫 네이티브 실행 파일을 검증했다. 별도 [웹 SDK](../sdk/web/README.md)로 상품 예제의 로컬 REST와 단건 gRPC 통신을 확인했다. 운영 검증과 성능 비교는 남아 있다. 이 문서의 셸 명령은 저장소 루트에서 실행한다. 아래에서 **목표**는 프로젝트의 방향, **제안**은 실험으로 바꿀 수 있는 초기 선택, **통과 조건**은 단계 완료에 필요한 증거를 뜻한다.
 
 | 지금 필요한 정보 | 바로가기 |
 |---|---|
@@ -455,11 +455,11 @@ service Catalog {
 - [Protobuf 변경 지침](https://protobuf.dev/best-practices/dos-donts/)에 따라 필드 번호 중복, 변경과 재사용을 거부한다. 삭제한 이름과 번호를 `reserved`로 남긴다. 이전 배포본의 스키마를 저장해 비교한다.
 - JSON 필드명, 경로, 필수 여부와 오류 코드도 비교한다. 바이너리 호환 변경이 JSON 클라이언트를 깨뜨릴 수 있다. 양쪽에서 호환되는 변경만 기존 버전에 허용한다.
 - 양쪽에 공개되는 타입은 [ProtoJSON 표현](https://protobuf.dev/programming-guides/json/)과 대응 관계를 문서화한다. 예제의 `i32`는 JSON 숫자다. `i64`의 출력은 정밀도 손실을 피하도록 십진 문자열로 정한다. 필드 누락과 0을 구분해야 하면 별도의 존재 여부를 표현한다.
-- [HTTP 의미론](https://www.rfc-editor.org/rfc/rfc9110.html), [HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9112.html), [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113.html)는 검증된 구현체를 활용한다. 초기 SDK 후보인 [tonic](https://docs.rs/tonic/latest/tonic/)과 그 전이 의존성은 도입 전 규모, 보안 대응, 라이선스와 오프라인 빌드를 평가한다.
+- [HTTP 의미론](https://www.rfc-editor.org/rfc/rfc9110.html), [HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9112.html), [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113.html)는 검증된 구현체를 활용한다. 개발용 SDK는 [Hyper](https://docs.rs/hyper/)와 [tonic](https://docs.rs/tonic/latest/tonic/)을 사용한다. 직접·전이 의존성은 [목록](../sdk/web/COMPONENTS.csv)에서 확인한다. 운영 전에 보안 공지와 라이선스 의무를 계속 검토한다.
 
 ### 두 프로토콜의 인수 시험
 
-생성될 서버는 개발 환경에서 HTTP `127.0.0.1:8080`과 gRPC `127.0.0.1:9090`을 사용한다. 서로 다른 포트로 시작해 장애와 성능을 따로 관찰한다. 아래 예시는 로컬 시험 전용이다.
+`./tools/build-web-sdk`로 SDK를 준비한다. 생성된 서버는 개발 환경에서 HTTP `127.0.0.1:8080`과 gRPC `127.0.0.1:9090`을 사용한다. 서로 다른 포트로 시작해 장애와 성능을 따로 관찰한다. 아래 예시는 로컬 시험 전용이다.
 
 ```sh
 paca build catalog.paca -o catalog
@@ -595,8 +595,8 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 | M1 최소 컴파일러 | `check`, `build`, `run`과 Rust 백엔드 | [M1 체크리스트](#m1-완료-체크리스트)를 대상별로 통과 | macOS 실행 확인 |
 | M2 타입과 오류 | 함수, 값, 분기, 레코드, 열거형, `Option`, `fails`, `try`, `match`, 포맷터 | 정상·실패 쌍, 누락 분기 거부, 포맷 반복성, AI 기초 과제 결과 확보 | 주문·결제 예제, `fmt`·`test` 구현 |
 | M3 메모리와 작업 | 이동·대여 검사, 자원 정리, 제한된 작업 실행과 취소 | 수명 오류 거부, 정상 코드 허용, 취소 후 자원 회수 확인 | 문자열 이동 검사 구현 |
-| M4 REST 시연 | 상품 조회 서비스, JSON, OpenAPI, 요청 예산 | 7장의 HTTP 사례와 SDK 없는 실행 시험 통과. Go 기준 구현과 응답 대조 | HTTP 계약 검사·OpenAPI 생성 구현 |
-| M5 단건 gRPC | 동일 함수의 gRPC 노출, Protobuf, 호환성 검사 | 독립 클라이언트로 응답·상태·취소·기한 검증. 호환되지 않는 변경 차단 | gRPC 계약 검사·Protobuf 생성 구현 |
+| M4 REST 시연 | 상품 조회 서비스, JSON, OpenAPI, 요청 예산 | 7장의 HTTP 사례와 SDK 없는 실행 시험 통과. Go 기준 구현과 응답 대조 | 로컬 상품 조회·OpenAPI 검증 |
+| M5 단건 gRPC | 동일 함수의 gRPC 노출, Protobuf, 호환성 검사 | 독립 클라이언트로 응답·상태·취소·기한 검증. 호환되지 않는 변경 차단 | 독립 클라이언트로 단건 조회 확인 |
 | M6 운영 검증 | 권한 통제, TLS, 관측, 정식 최적화 빌드, 배포와 복구 | 오프라인 빌드, 장시간 부하, 정상 종료, 이전 버전 복구, 구성품 검토 완료 | 미착수 |
 | M7 최적화와 확장 | 비교 보고서, 측정에 근거한 최적화, 스트리밍 실험 | 안전성 회귀 없이 개선이 재현되고 지원 범위와 한계가 공개됨 | 미착수 |
 

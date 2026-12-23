@@ -109,8 +109,8 @@ enum Task {
     Nothing,
     Format(String),
     Schema(String),
-    Build(String),
-    Run(String),
+    Build(paca::NativeCode),
+    Run(paca::NativeCode),
 }
 
 fn prepare(action: Action, input: &[u8]) -> diagnostic::Result<Task> {

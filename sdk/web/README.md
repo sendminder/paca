@@ -1,0 +1,41 @@
+# Paca 웹 SDK 개발판
+
+Paca의 `service` 선언을 로컬에서 실행할 때 쓰는 선택 구성품이다. 컴파일러와 별도 Cargo 작업 공간을 사용한다. 일반 프로그램, `check`, `fmt`, `test`와 스키마 생성은 이 SDK를 사용하지 않는다.
+
+## 첫 빌드
+
+저장소 루트에서 [고정 Rust 도구](../../rust-toolchain.toml), 시스템 링커와 Python 3로 실행한다. 첫 명령만 잠금 파일에 지정된 SDK 구성품을 받는다.
+
+```sh
+./tools/build-web-sdk
+./paca build examples/catalog.paca -o target/catalog --release
+./target/catalog
+```
+
+표준 오류에 두 수신 주소를 표시한다. 기본 HTTP 포트는 8080, gRPC 포트는 9090이다. `PACA_HTTP_PORT=0 PACA_GRPC_PORT=0 ./target/catalog`로 실행하면 운영체제가 사용 가능한 포트를 선택한다. 선언에 없는 프로토콜의 포트는 열지 않는다. `SIGINT` 또는 `SIGTERM`으로 종료한다.
+
+초기 앱 빌드는 `rustc`와 시스템 링커를 사용한다. SDK를 다시 컴파일하지 않는다. 컴파일러는 `target/paca-web-sdk`에서 필요한 라이브러리와 매크로를 찾는다. SDK를 옮겼다면 `PACA_WEB_SDK`에 신뢰하는 SDK 디렉터리의 절대 경로를 지정한다. SDK도 같은 Rust 버전과 대상 환경에서 빌드해야 한다. Cargo 캐시에 구성품을 보관했다면 `./tools/build-web-sdk --offline`으로 SDK 자체를 다시 만들 수 있다.
+
+## 요청 규칙
+
+- HTTP/1.1은 [Hyper](https://docs.rs/hyper/), HTTP/2의 단건 gRPC는 Hyper와 [tonic](https://docs.rs/tonic/)을 사용한다. [Prost](https://docs.rs/prost/)가 바이너리 메시지를 읽고 쓴다.
+- `GET`은 각 필드를 경로 구간에서 한 번씩 읽는다. `POST`는 `application/json` 객체 하나를 받는다. 선언하지 않은 필드와 누락된 필드를 거부한다. JSON의 `i64`는 십진 문자열, `bytes`는 표준 Base64 문자열이다.
+- `/livez`와 `/readyz`는 HTTP 수신 시 사용할 수 있다. 경로에 변수가 아닌 고정 문자열을 쓰거나 `{id}`처럼 필드 한 개를 구간 전체에 지정한다.
+- 명시적으로 매핑한 실패는 HTTP에서 `application/problem+json`, gRPC에서 지정한 상태와 오류 항목 이름으로 전송한다. gRPC는 압축하지 않은 메시지 한 개를 받는다.
+- 요청 본문과 단건 메시지의 상한은 각각 1 MiB다. 활성 요청은 최대 128개, 대기는 64개다. 대기와 본문 수신에는 최대 3초를 허용하고 더 짧은 `grpc-timeout`을 우선한다. 종료 신호를 받으면 리스너를 닫고 최대 10초간 진행 중인 연결을 정리한다.
+
+## 검증
+
+```sh
+cargo test --frozen --manifest-path sdk/web/Cargo.toml --target-dir target/web-sdk --release
+python3 -B tools/check_web.py target/debug/paca
+python3 -B tools/check_web.py target/debug/paca --grpc --release
+```
+
+[통신 시험](../../tools/check_web.py)은 새 서버에 임시 포트를 할당하고 HTTP 결과를 확인한 뒤 종료한다. `--grpc`는 생성된 `.proto`로 독립 Python 클라이언트를 만든다. 그 경우에만 검증 환경에 `grpcio`와 `grpcio-tools`가 필요하다. 프로덕션 앱에는 Python과 검증 도구를 함께 배포하지 않는다.
+
+[잠금 파일](Cargo.lock)과 [구성품 목록](COMPONENTS.csv)은 전체 SDK 빌드 그래프를 기록한다. 목록에는 대상 OS별 구성품, 컴파일 중 실행되는 빌드 스크립트와 절차 매크로가 포함된다. Python 3.11 이상에서 `python3 tools/sdk_manifest.py`로 재생성할 수 있다. 버전과 체크섬 기록만으로 개별 구성품의 안전성이나 재배포 조건이 입증되지는 않는다.
+
+## 범위
+
+루프백 개발용 평문 서버다. 인증·인가, TLS, 스트리밍, 운영 부하 검증과 모든 장애 상황에 대한 취소 보장은 남아 있다. 시간 제한은 비동기 대기에서 적용된다. 이미 실행 중인 동기 함수의 연산을 강제로 중단하지 않는다. 외부 공개와 운영 배포에 사용하기 전 [개발 문서의 검증 기준](../../docs/DEVELOPMENT_PLAN.md)을 확인한다.

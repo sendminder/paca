@@ -1,10 +1,12 @@
 //! Emit Rust only from a checked module. Paca names and Rust keywords never share a namespace.
+use crate::NativeCode;
 use crate::{
     Entry, Program,
     ast::*,
     diagnostic::{Diagnostic, Result, Span},
 };
 use std::fmt::Write;
+mod web;
 
 impl Type {
     fn rust(&self) -> String {
@@ -23,8 +25,10 @@ impl Type {
 }
 
 impl Program {
-    pub fn rust_source(&self, entry: Entry) -> Result<String> {
+    pub fn rust_source(&self, entry: Entry) -> Result<NativeCode> {
+        let web = entry == Entry::Main && !self.contract.services.is_empty();
         let main = match entry {
+            Entry::Main if web => self.server_main(),
             Entry::Main => {
                 self.require_entry()?;
                 "fn main() { f_main() }\n".into()
@@ -34,7 +38,13 @@ impl Program {
         let mut code = String::from(
             "#![forbid(unsafe_code)]\n#![allow(non_snake_case, dead_code, unused, non_camel_case_types)]\n",
         );
+        if web {
+            self.wire_structs(&mut code);
+        }
         for r in &self.module.records {
+            if web && r.message {
+                continue;
+            }
             writeln!(code, "#[derive(PartialEq,Eq)]\nstruct T_{} {{", r.name.text).unwrap();
             for f in &r.fields {
                 writeln!(code, "p_{}: {},", f.name.text, f.ty.rust()).unwrap();
@@ -69,7 +79,7 @@ impl Program {
             code.push_str("}\n");
         }
         code.push_str(&main);
-        Ok(code)
+        Ok(NativeCode { source: code, web })
     }
 
     fn test_harness(&self) -> Result<String> {

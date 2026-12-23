@@ -20,6 +20,12 @@ pub enum Entry {
 }
 
 #[derive(Debug)]
+pub struct NativeCode {
+    pub source: String,
+    pub web: bool,
+}
+
+#[derive(Debug)]
 pub struct Program {
     module: ast::Module,
     contract: contract::Contract,
@@ -32,14 +38,9 @@ impl Program {
     }
 
     pub fn require_entry(&self) -> Result<()> {
-        if let Some(service) = self.module.services.first() {
-            return Err(Diagnostic::new(
-                "E0103",
-                service.name.span,
-                "서비스는 현재 검사와 스키마 생성만 지원합니다.",
-            ));
-        }
-        if self.module.functions.iter().any(|f| f.name.text == "main") {
+        if !self.contract.services.is_empty()
+            || self.module.functions.iter().any(|f| f.name.text == "main")
+        {
             return Ok(());
         }
         Err(Diagnostic::new(

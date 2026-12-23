@@ -441,3 +441,26 @@ func testGetItem() -> bool {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"ok testGetItem\n1 passed, 0 failed\n");
 }
+
+#[test]
+fn service_build_needs_the_optional_sdk_but_check_and_schema_do_not() {
+    let p = Project::new();
+    p.write(include_str!("../../examples/catalog.paca"));
+    for (args, code) in [
+        (&["build", "main.paca"][..], 2),
+        (&["check", "main.paca"], 0),
+        (&["schema", "openapi", "main.paca"], 0),
+    ] {
+        let out = p
+            .command()
+            .args(args)
+            .env("PACA_WEB_SDK", p.0.join("absent"))
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code));
+        if code == 2 {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("build-web-sdk"));
+        }
+    }
+}

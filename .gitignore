@@ -1,4 +1,5 @@
 /target/
+/sdk/web/target/
 /.paca-dev/
 __pycache__/
 *.py[cod]
