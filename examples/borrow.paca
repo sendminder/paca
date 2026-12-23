@@ -1,0 +1,36 @@
+record Product {
+    name: string
+    stock: i32
+}
+
+func sameName(left: &string, right: &string) -> bool {
+    return left == right
+}
+
+func rename(name: &var string, next: string) {
+    name = next
+}
+
+func inStock(product: &Product) -> bool {
+    return product.stock > 0
+}
+
+func main() {
+    var item = Product(name: "pen", stock: 7)
+    if (inStock(&item)) {
+        print(item.name)
+        rename(&var item.name, "pencil")
+        print(item.name)
+    }
+}
+
+func testSharedReads() -> bool {
+    let label = "pen"
+    return sameName(&label, &label) and label == "pen"
+}
+
+func testRenameKeepsStock() -> bool {
+    var item = Product(name: "pen", stock: 7)
+    rename(&var item.name, "pencil")
+    return item.name == "pencil" and item.stock == 7
+}

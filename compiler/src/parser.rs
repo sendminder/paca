@@ -6,6 +6,14 @@ use crate::{
 };
 
 const MAX_DEPTH: usize = 48;
+
+#[derive(Clone, Copy, PartialEq)]
+enum FieldKind {
+    Parameter,
+    Record,
+    Message,
+}
+
 fn reserved(text: &str) -> bool {
     matches!(
         text,
@@ -226,7 +234,12 @@ impl<'a> Parser<'a> {
                     let message = self.take().text == "message";
                     let name = self.name(true)?;
                     self.expect("{")?;
-                    let fields = self.list("\n", "}", |p| p.field(message))?;
+                    let kind = if message {
+                        FieldKind::Message
+                    } else {
+                        FieldKind::Record
+                    };
+                    let fields = self.list("\n", "}", |p| p.field(kind))?;
                     module.records.push(Record {
                         name,
                         message,
@@ -319,7 +332,7 @@ impl<'a> Parser<'a> {
     fn function(&mut self) -> Result<Function> {
         self.expect("func")?;
         let name = self.name(false)?;
-        let params = self.parens(|p| p.field(false))?;
+        let params = self.parens(|p| p.field(FieldKind::Parameter))?;
         let (result, fails) = if self.eat("->") {
             let ty = self.ty()?;
             let fails = if self.eat("fails") {
@@ -363,17 +376,36 @@ impl<'a> Parser<'a> {
         self.take();
         Ok(ty)
     }
-    fn field(&mut self, tagged: bool) -> Result<Field> {
+    fn passing(&mut self) -> Passing {
+        if !self.eat("&") {
+            Passing::Value
+        } else if self.eat("var") {
+            Passing::Exclusive
+        } else {
+            Passing::Shared
+        }
+    }
+    fn field(&mut self, kind: FieldKind) -> Result<Field> {
         let name = self.name(false)?;
         self.expect(":")?;
+        let passing = if kind == FieldKind::Parameter {
+            self.passing()
+        } else {
+            Passing::Value
+        };
         let ty = self.ty()?;
-        let tag = if tagged {
+        let tag = if kind == FieldKind::Message {
             self.expect("tag")?;
             Some(self.number()?)
         } else {
             None
         };
-        Ok(Field { name, ty, tag })
+        Ok(Field {
+            name,
+            ty,
+            tag,
+            passing,
+        })
     }
     fn block(&mut self) -> Result<Vec<Statement>> {
         self.expect("{")?;
@@ -514,7 +546,7 @@ impl<'a> Parser<'a> {
     }
     fn call(&mut self, name: Name, propagate: bool) -> Result<Expr> {
         let start = name.span.start;
-        let args = self.parens(Self::expr)?;
+        let args = self.parens(Self::argument)?;
         Ok(Expr {
             kind: ExprKind::Call {
                 name,
@@ -522,6 +554,38 @@ impl<'a> Parser<'a> {
                 propagate,
             },
             span: self.span(start),
+        })
+    }
+    fn argument(&mut self) -> Result<Expr> {
+        let start = self.current().span.start;
+        let passing = self.passing();
+        if passing == Passing::Value {
+            return self.expr();
+        }
+        let name = self.name(false)?;
+        let place = self.project(Expr {
+            span: name.span,
+            kind: ExprKind::Name(name),
+        })?;
+        Ok(Expr {
+            kind: ExprKind::Borrow(passing, Box::new(place)),
+            span: self.span(start),
+        })
+    }
+    fn project(&mut self, base: Expr) -> Result<Expr> {
+        if self.text() != "." {
+            return Ok(base);
+        }
+        let mut fields = Vec::new();
+        while self.eat(".") {
+            if fields.len() >= MAX_DEPTH {
+                return Err(self.limit());
+            }
+            fields.push(self.name(false)?);
+        }
+        Ok(Expr {
+            span: self.span(base.span.start),
+            kind: ExprKind::Field(Box::new(base), fields),
         })
     }
     fn expr(&mut self) -> Result<Expr> {
@@ -619,17 +683,7 @@ impl<'a> Parser<'a> {
                             kind: ExprKind::Name(name),
                         }
                     };
-                    if p.text() != "." {
-                        return Ok(value);
-                    }
-                    let mut fields = Vec::new();
-                    while p.eat(".") {
-                        if fields.len() >= MAX_DEPTH {
-                            return Err(p.limit());
-                        }
-                        fields.push(p.name(false)?);
-                    }
-                    ExprKind::Field(Box::new(value), fields)
+                    return p.project(value);
                 }
             };
             Ok(Expr {

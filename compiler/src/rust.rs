@@ -5,7 +5,10 @@ use crate::{
     ast::*,
     diagnostic::{Diagnostic, Result, Span},
 };
-use std::fmt::Write;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+};
 mod web;
 
 impl Type {
@@ -20,6 +23,16 @@ impl Type {
             Self::Named(name) => format!("T_{name}"),
             Self::Option(inner) => format!("Option<{}>", inner.rust()),
             Self::Secret(_) | Self::Fallible(..) => unreachable!("unchecked type"),
+        }
+    }
+}
+
+impl Passing {
+    fn rust_prefix(self) -> &'static str {
+        match self {
+            Self::Value => "",
+            Self::Shared => "&",
+            Self::Exclusive => "&mut ",
         }
     }
 }
@@ -67,7 +80,14 @@ impl Program {
             let params = f
                 .params
                 .iter()
-                .map(|p| format!("v_{}: {}", p.name.text, p.ty.rust()))
+                .map(|p| {
+                    format!(
+                        "v_{}: {}{}",
+                        p.name.text,
+                        p.passing.rust_prefix(),
+                        p.ty.rust()
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             let result = match &f.fails {
@@ -75,7 +95,16 @@ impl Program {
                 None => f.result.rust(),
             };
             writeln!(code, "fn f_{}({params}) -> {result} {{", f.name.text).unwrap();
-            self.block(&mut code, &f.body, f.fails.is_some());
+            let body = FunctionBody {
+                literals: &self.literals,
+                borrowed: f
+                    .params
+                    .iter()
+                    .filter(|p| p.passing != Passing::Value)
+                    .map(|p| p.name.text.as_str())
+                    .collect(),
+            };
+            body.block(&mut code, &f.body, f.fails.is_some());
             code.push_str("}\n");
         }
         code.push_str(&main);
@@ -127,6 +156,20 @@ impl Program {
 "#
         ))
     }
+}
+struct FunctionBody<'a> {
+    literals: &'a BTreeMap<usize, Type>,
+    borrowed: BTreeSet<&'a str>,
+}
+
+impl FunctionBody<'_> {
+    fn local(&self, name: &Name) -> String {
+        if self.borrowed.contains(name.text.as_str()) {
+            format!("(*v_{})", name.text)
+        } else {
+            format!("v_{}", name.text)
+        }
+    }
 
     fn block(&self, out: &mut String, body: &[Statement], fallible: bool) {
         for statement in body {
@@ -141,7 +184,7 @@ impl Program {
                     writeln!(out, "let {mutable}v_{} = {};", name.text, self.expr(value)).unwrap();
                 }
                 StatementKind::Assign(name, value) => {
-                    writeln!(out, "v_{} = {};", name.text, self.expr(value)).unwrap()
+                    writeln!(out, "{} = {};", self.local(name), self.expr(value)).unwrap()
                 }
                 StatementKind::Call(call) => writeln!(out, "{};", self.expr(call)).unwrap(),
                 StatementKind::Return(value) => {
@@ -187,7 +230,10 @@ impl Program {
             // Debug formatting quotes the payload as data including escapes and delimiters.
             ExprKind::Text(text) => format!("String::from({text:?})"),
             ExprKind::Bool(value) => value.to_string(),
-            ExprKind::Name(name) => format!("v_{}", name.text),
+            ExprKind::Name(name) => self.local(name),
+            ExprKind::Borrow(passing, target) => {
+                format!("{}{}", passing.rust_prefix(), self.expr(target))
+            }
             ExprKind::Group(inner) => format!("({})", self.expr(inner)),
             ExprKind::Not(inner) => format!("(!{})", self.expr(inner)),
             ExprKind::Logic { and, terms } => {

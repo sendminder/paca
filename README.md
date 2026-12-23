@@ -2,7 +2,7 @@
 
 Paca는 사람이 읽고 AI가 쓰기 쉬운 웹 서비스용 컴파일 언어입니다. 같은 함수를 REST와 단건 gRPC에 연결하고 하나의 네이티브 실행 파일로 빌드합니다.
 
-**문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
+**문법 초안 0.3** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
 현재 macOS arm64와 에뮬레이션한 Linux x86-64에서 실행을 확인한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
 
@@ -39,10 +39,11 @@ cd paca
 | [재고와 주문 수량 비교](examples/decision.paca) | `./paca run examples/decision.paca` |
 | [실패 전파와 오류별 분기](examples/order.paca) | `./paca run examples/order.paca` |
 | [조건식과 선택 값 테스트](examples/checkout.paca) | `./paca test examples/checkout.paca` |
+| [상품 이름을 수정하고 재고 유지](examples/borrow.paca) | `./paca test examples/borrow.paca` |
 | [서비스 계약 검사](examples/catalog.paca) | `./paca check examples/catalog.paca` |
 | [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
-일반 프로그램의 진입점은 `func main()`입니다. `main`이 없는 함수 파일도 검사하고 테스트할 수 있습니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
+일반 프로그램의 진입점은 `func main()`입니다. `main`이 없는 함수 파일도 검사하고 테스트할 수 있습니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수에 값으로 넘기면 소유권이 이동합니다. 같은 값을 계속 사용할 때는 호출 동안 대여할 수 있습니다.
 
 ### Linux x86-64 실행 파일 만들기
 
@@ -78,6 +79,24 @@ func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
 ```
 
 `try`를 빼면 처리하지 않은 오류로 `E0301`이 발생합니다. `match`에서 오류 분기를 하나 빼면 `E0303`과 함께 빠진 경우를 알려 줍니다.
+
+### 호출이 끝나면 다시 쓰는 값
+
+[대여 예제](examples/borrow.paca)에서 `&`는 읽기, `&var`는 수정을 허용합니다. 함수 선언과 호출에 같은 표기를 씁니다. 수정 대여 중에는 다른 인자가 같은 값에 접근할 수 없습니다.
+
+```paca
+func rename(name: &var string, next: string) {
+    name = next
+}
+
+func main() {
+    var name = "pen"
+    rename(&var name, "pencil")
+    print(name)
+}
+```
+
+호출이 끝나면 원래 변수를 다시 쓸 수 있습니다. 실행하면 `pencil`을 출력합니다. [문법 가이드](syntax/README.md#값을-넘길-때-선택하는-세-가지-방식)에 읽기 대여, 값 전달과 필드의 규칙이 있습니다.
 
 ### 조건을 묶는 괄호
 

@@ -67,7 +67,7 @@ impl Checker<'_, '_> {
             && !self.symbols.is_copy(&ty)
             && let Some(root) = place(base)
         {
-            locals.0.get_mut(&root.text).unwrap().moved = true;
+            locals.take(root)?;
         }
         Ok(ty)
     }

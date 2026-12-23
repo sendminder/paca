@@ -90,12 +90,15 @@ impl Symbols<'_> {
                     error(
                         "E0502",
                         handler,
-                        "처리 함수는 message 하나를 받아 message를 반환해야 합니다.",
+                        "처리 함수는 message 하나를 값으로 받아 message를 반환해야 합니다.",
                     )
                 };
                 let [arg] = f.params.as_slice() else {
                     return Err(signature());
                 };
+                if arg.passing != Passing::Value {
+                    return Err(signature());
+                }
                 let input = self.wire_type(&arg.ty).ok_or_else(signature)?;
                 let output = self.wire_type(&f.result).ok_or_else(signature)?;
                 let transport = match mapping {

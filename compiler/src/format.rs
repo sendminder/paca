@@ -139,7 +139,7 @@ impl<'a> Formatter<'a> {
 
     fn needs_space(&self, text: &str) -> bool {
         if matches!(text, ")" | "," | "." | ":")
-            || matches!(self.previous, "(" | ".")
+            || matches!(self.previous, "(" | "." | "&")
             || (self.previous == "<" && self.generics > 0)
         {
             return false;

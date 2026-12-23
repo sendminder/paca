@@ -39,8 +39,18 @@ pub struct Function {
     pub body: Vec<Statement>,
 }
 
+/// Borrowing is a parameter convention, never a storable reference type.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Passing {
+    #[default]
+    Value,
+    Shared,
+    Exclusive,
+}
+
 #[derive(Debug)]
 pub struct Field {
+    pub passing: Passing,
     pub name: Name,
     pub ty: Type,
     pub tag: Option<Name>,
@@ -136,6 +146,7 @@ pub enum ExprKind {
         args: Vec<Expr>,
         propagate: bool,
     },
+    Borrow(Passing, Box<Expr>),
     Init(Name, Vec<(Name, Expr)>),
     Variant(Variant),
     Field(Box<Expr>, Vec<Name>),

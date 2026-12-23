@@ -5,6 +5,7 @@ use crate::{
     diagnostic::{Diagnostic, Result, Span},
 };
 use std::collections::BTreeMap;
+mod borrow;
 mod budget;
 mod declarations;
 mod selection;
@@ -79,7 +80,12 @@ pub fn analyze(module: Module) -> Result<Program> {
     for f in &module.functions {
         let mut locals = Locals::default();
         for param in &f.params {
-            locals.declare(&param.name, param.ty.clone(), false)?;
+            locals.declare(
+                &param.name,
+                param.ty.clone(),
+                param.passing == Passing::Exclusive,
+            )?;
+            locals.0.get_mut(&param.name.text).unwrap().borrowed = param.passing != Passing::Value;
         }
         let mut checker = Checker {
             function: f,
@@ -110,6 +116,8 @@ struct Local {
     ty: Type,
     mutable: bool,
     moved: bool,
+    borrowed: bool,
+    loan: Option<Passing>,
 }
 
 #[derive(Clone, Default)]
@@ -133,6 +141,8 @@ impl Locals {
                 ty,
                 mutable,
                 moved: false,
+                borrowed: false,
+                loan: None,
             },
         );
         Ok(())
@@ -319,16 +329,11 @@ impl Checker<'_, '_> {
             ExprKind::Text(_) => Type::Text,
             ExprKind::Group(inner) => self.expr(inner, locals, hint, usage)?,
             ExprKind::Name(name) => {
-                let local = locals.0.get_mut(&name.text).ok_or_else(|| unknown(name))?;
-                if local.moved {
-                    return Err(Diagnostic::new(
-                        "E0401",
-                        name.span,
-                        format!("이미 이동한 값 '{}'을 다시 사용할 수 없습니다.", name.text),
-                    ));
+                let ty = locals.read(name)?;
+                if usage.consumes() && !self.symbols.is_copy(&ty) {
+                    locals.take(name)?;
                 }
-                local.moved = usage.consumes() && !self.symbols.is_copy(&local.ty);
-                local.ty.clone()
+                ty
             }
             ExprKind::Not(value) => {
                 self.expr(value, locals, Some(&Type::Bool), Use::Move)?;
@@ -348,15 +353,12 @@ impl Checker<'_, '_> {
                     self.expr(a, locals, Some(&ty), Use::Read)?
                 } else {
                     let ty = self.expr(a, locals, None, Use::Read)?;
+                    let loan = place(a)
+                        .map(|n| locals.borrow(n, Passing::Shared))
+                        .transpose()?;
                     self.expr(b, locals, Some(&ty), Use::Read)?;
-                    if let Some(name) = place(a)
-                        && locals.get(name)?.moved
-                    {
-                        return Err(Diagnostic::new(
-                            "E0402",
-                            name.span,
-                            "비교 중인 값을 동시에 이동할 수 없습니다.",
-                        ));
+                    if let Some(loan) = loan {
+                        locals.release(loan);
                     }
                     ty
                 };
@@ -411,11 +413,16 @@ impl Checker<'_, '_> {
                 if args.len() != f.params.len() {
                     return Err(arity(name, f.params.len(), args.len()));
                 }
-                for (arg, param) in args.iter().zip(&f.params) {
-                    self.expr(arg, locals, Some(&param.ty), Use::Move)?;
-                }
+                self.arguments(f, args, locals)?;
                 self.body.calls.push(name.clone());
                 self.call_result(f, name, *propagate, usage)?
+            }
+            ExprKind::Borrow(..) => {
+                return Err(Diagnostic::new(
+                    "E0405",
+                    expr.span,
+                    "대여 표기는 대여를 선언한 함수 인자에만 사용할 수 있습니다.",
+                ));
             }
             ExprKind::Some(inner) => {
                 let hint = match hint {

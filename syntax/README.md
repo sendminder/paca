@@ -1,6 +1,6 @@
 # Paca 문법 요약
 
-**초안 0.2** · [기계 판독용 문법](paca.ebnf) · [전체 설계](../docs/DEVELOPMENT_PLAN.md#4-언어-규칙) · [예제 모음](../examples)
+**초안 0.3** · [기계 판독용 문법](paca.ebnf) · [전체 설계](../docs/DEVELOPMENT_PLAN.md#4-언어-규칙) · [예제 모음](../examples)
 
 ## 함수 하나를 쓰는 순서
 
@@ -23,6 +23,33 @@ func checkId(id: i32) -> i32 fails InputError {
 ```
 
 호출자가 같은 오류를 전달할 때는 `let id = try checkId(rawId)`로 쓴다. `try`는 대입·초기화의 오른쪽 또는 `return` 바로 뒤에 두고 호출 하나에 적용한다. 호출을 더 큰 식 안에 숨기지 않는다. 오류를 직접 처리할 때는 [주문 예제](../examples/order.paca)처럼 `match (호출)`에서 `case Ok(value)`와 오류별 `case Err(ErrorType.Variant)`를 모두 작성한다.
+
+## 값을 넘길 때 선택하는 세 가지 방식
+
+소유권이 필요한 함수에는 값을 넘기고, 원본을 잠시 읽거나 수정할 함수에는 호출 동안만 대여한다. 함수 선언과 호출을 함께 읽으면 원본을 계속 쓸 수 있는지 알 수 있다.
+
+| 목적 | 인자 선언 | 호출 | 호출 후 |
+|---|---|---|---|
+| 문자열을 함수로 이동 | `name: string` | `save(name)` | `name`을 다시 읽으면 `E0401` |
+| 원본 읽기 | `name: &string` | `show(&name)` | 같은 원본을 계속 사용 |
+| 원본 수정 | `name: &var string` | `rename(&var name, "pen")` | 변경된 원본을 사용 |
+
+```paca
+func sameName(left: &string, right: &string) -> bool {
+    return left == right
+}
+
+func testSharedReads() -> bool {
+    let name = "pen"
+    return sameName(&name, &name) and name == "pen"
+}
+```
+
+- `&`는 여러 인자에 같은 값을 전달할 수 있다. `&var`에는 `var` 지역 변수, 수정 대여로 받은 인자 또는 그 필드만 쓴다. 수정 대여 하나가 살아 있으면 같은 값에 대한 다른 읽기와 수정을 거부한다.
+- `rename(&var item.name, "pencil")`처럼 필드를 대여할 수 있다. 한 호출에서 같은 레코드의 서로 다른 필드도 같은 원본으로 취급한다. 두 문자열 필드 `name`과 `category`를 가진 레코드에서 `rename(&var item.name, item.category)`는 `E0402`다.
+- 대여하는 대상은 변수나 필드다. 대여를 변수, 레코드 또는 반환 타입에 저장할 수 없다. 원본에서 가져온 `i32`처럼 복사되는 값을 반환할 수 있다. 빌린 문자열의 소유권을 가져오려 하면 `E0404`다.
+- `&var`에서 `var`는 기존 키워드다. `&`와 `var`를 붙여 쓴다. 대여 방식을 빠뜨리거나 잘못 쓰면 `E0405`다. `print(name)`과 비교식은 기존처럼 원본을 읽는다.
+- 서비스 처리 함수는 요청 메시지를 값으로 받는다. 처리 함수 안에서 다른 함수에 요청을 대여할 수 있다. [실행 가능한 예제](../examples/borrow.paca)를 `./paca test examples/borrow.paca`로 확인한다.
 
 ## 소괄호는 언제 쓸까
 

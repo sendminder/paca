@@ -63,7 +63,7 @@ pub fn lex(source: &str) -> Result<Vec<Token<'_>>> {
             b')' => depth = depth.saturating_sub(1),
             b'=' | b'!' | b'<' | b'>' if bytes.get(i) == Some(&b'=') => i += 1,
             b'-' if bytes.get(i) == Some(&b'>') => i += 1,
-            b'{' | b'}' | b':' | b',' | b'.' | b'=' | b'<' | b'>' => {}
+            b'&' | b'{' | b'}' | b':' | b',' | b'.' | b'=' | b'<' | b'>' => {}
             _ => {
                 let ch = source[start..].chars().next().unwrap();
                 let span = Span {

@@ -646,3 +646,52 @@ fn failing_backend_does_not_publish_partial_output() {
     assert_eq!(fs::read(&dest).unwrap(), b"old");
     assert_eq!(fs::read_dir(&p.0).unwrap().count(), 3);
 }
+
+#[test]
+fn shared_and_exclusive_borrows_run_in_both_profiles() {
+    let p = Project::new();
+    let more = r#"
+enum UpdateError { Denied }
+
+func renameIfAllowed(item: &var Product, allowed: bool) -> bool fails UpdateError {
+    if (not allowed) {
+        fail UpdateError.Denied
+    }
+    rename(&var item.name, "new")
+    return inStock(&item)
+}
+
+func stockOf(item: &Product) -> i32 {
+    return item.stock
+}
+
+func testReborrowAndReleaseOnError() -> bool {
+    var item = Product(name: "old", stock: 9)
+    match (renameIfAllowed(&var item, false)) {
+        case Ok(_) { return false }
+        case Err(UpdateError.Denied) { rename(&var item.name, "retry") }
+    }
+    match (renameIfAllowed(&var item, true)) {
+        case Ok(result) {
+            return result and item.name == "new" and stockOf(&item) == 9
+        }
+        case Err(UpdateError.Denied) { return false }
+    }
+}
+"#;
+    p.write(format!(
+        "{}\n{more}",
+        include_str!("../../examples/borrow.paca")
+    ));
+    for release in [false, true] {
+        let mut command = p.command();
+        command.args(["test", "main.paca"]);
+        if release {
+            command.arg("--release");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stdout.ends_with(b"3 passed, 0 failed\n"));
+        assert!(output.stderr.is_empty());
+    }
+}

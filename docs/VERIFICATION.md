@@ -164,3 +164,11 @@ python3 -B tools/check_runtime.py target/debug/paca --grpc --probe target/probe
 - macOS arm64에서 수정 전에는 4.06초 후에도 서버 프로세스가 두 TCP 소켓을 유지했다. 수정 후 3.24초 시점에 `lsof`로 확인했을 때 두 소켓 모두 정리됐다. 다른 연결의 `/livez`는 계속 200이었다.
 - 재실행한 자원 시험에서 첫 gRPC 요청이 없을 때 약 3초 후 연결이 닫혔다. HTTP 클라이언트가 읽기를 재개하자 응답은 도중에 끊겨 있었고 다음 정상 에코 요청은 성공했다. 운영체제가 전체 응답을 먼저 버퍼링하는 환경에서는 전송 지연을 재현하지 못했다고 표시한다.
 - [SDK 시험](../sdk/web/src/connection.rs)에서 응답 본문을 버려도 분할된 바이트 버퍼가 남아 있으면 처리 자리가 유지됐다. 마지막 참조를 제거하거나 전송 전 응답을 취소하면 자리가 반환됐다. 가상 시계로 첫 헤더, 유휴 상태와 동시 응답의 독립 기한도 확인했다.
+
+## 호출 범위 대여 · 2026-12-23
+
+문법 0.3의 [대여 예제](../examples/borrow.paca)를 macOS arm64와 오프라인 Linux x86-64 가상 머신에서 실행했다. `paca run examples/borrow.paca --release`의 출력은 `pen`과 `pencil` 두 줄이었다. `paca test examples/borrow.paca`에서는 읽기 대여 두 개가 공존하고 상품 이름을 바꾼 뒤에도 재고가 유지되는 것을 확인했다.
+
+- 양쪽에서 `cargo test --tests --frozen`의 컴파일러 시험 58개가 통과했다. [명령행 시험](../compiler/tests/cli.rs)은 다른 함수에 수정 대여를 전달하고 실패를 처리한 뒤 같은 원본으로 재시도하는 동작을 디버그와 릴리스에서 대조했다.
+- [컴파일 거부 시험](../compiler/tests/borrows.rs)에서 대여 중 이동·수정, 서로 다른 필드를 통한 충돌, 빌린 문자열을 레코드나 `Option`에 담아 유출하는 경우를 포함했다. 문법 검사기 두 개가 예제와 변형 900개의 수락 여부에 동의했다.
+- macOS에서 상품 요청을 `invalid(&request)`로 검사하는 별도 예제를 빌드하고 HTTP·gRPC 응답과 기한 처리를 대조했다. 웹 처리 함수가 받는 요청 자체는 계속 값으로 전달한다.
