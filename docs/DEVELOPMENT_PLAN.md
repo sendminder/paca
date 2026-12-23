@@ -573,7 +573,7 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 
 ### Go와 서비스 성능 비교
 
-[로컬 HTTP 예비 비교](../benchmarks/http/README.md)는 상품 조회와 두 JSON 크기의 기능을 대조한 뒤 고정 요청률에서 지연을 측정한다. 아래 정식 성능 기준은 별도 부하 발생기에서 검증한다.
+[로컬 HTTP 예비 비교](../benchmarks/http/README.md)는 상품 조회와 두 JSON 크기의 기능을 대조한 뒤 고정 요청률에서 지연을 측정한다. [두 예비 실험의 결과와 분포](../benchmarks/http/results/README.md)를 보관한다. 아래 정식 성능 기준은 별도 부하 발생기에서 검증한다.
 
 기준 구현은 REST의 경우 [Go net/http](https://pkg.go.dev/net/http)와 `encoding/json`, gRPC의 경우 [grpc-go](https://github.com/grpc/grpc-go)다. 두 쪽 모두 최적화한 배포 빌드를 사용한다. Go 버전과 [GC 설정](https://go.dev/doc/gc-guide), CPU 한도, 메모리 한도를 결과에 포함한다.
 
@@ -616,7 +616,7 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 | M4 REST 시연 | 상품 조회 서비스, JSON, OpenAPI, 요청 예산 | 7장의 HTTP 사례와 SDK 없는 실행 시험 통과. Go 기준 구현과 응답 대조 | 로컬 상품 조회·OpenAPI 검증 |
 | M5 단건 gRPC | 동일 함수의 gRPC 노출, Protobuf, 호환성 검사 | 독립 클라이언트로 응답·상태·취소·기한 검증. 호환되지 않는 변경 차단 | 단건 조회·두 스냅샷 호환성 검사 |
 | M6 운영 검증 | 권한 통제, TLS, 관측, 정식 최적화 빌드, 배포와 복구 | 오프라인 빌드, 장시간 부하, 정상 종료, 이전 버전 복구, 구성품 검토 완료 | 미착수 |
-| M7 최적화와 확장 | 비교 보고서, 측정에 근거한 최적화, 스트리밍 실험 | 안전성 회귀 없이 개선이 재현되고 지원 범위와 한계가 공개됨 | 미착수 |
+| M7 최적화와 확장 | 비교 보고서, 측정에 근거한 최적화, 스트리밍 실험 | 안전성 회귀 없이 개선이 재현되고 지원 범위와 한계가 공개됨 | 로컬 HTTP 예비 비교 |
 
 **첫 사용자 시연은 M4**다. 코드를 처음 본 개발자가 SDK만으로 상품 API를 빌드하고, 서버에서 상품 7과 8에 대해 각각 200과 404를 확인하는 것이 목표다. 외부 서비스 운영 여부는 M6의 증거를 보고 별도 판단한다.
 

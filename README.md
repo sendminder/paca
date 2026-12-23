@@ -172,6 +172,6 @@ python3 -B -m unittest discover -s tests
 | 진행 중 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 [hello.paca](examples/hello.paca)를 네이티브 실행 파일로 빌드 |
 | 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
 | 로컬 실행 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
-| M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크) |
+| M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크), [로컬 HTTP 예비 측정](benchmarks/http/results/README.md) |
 
 [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)에서 [의존성의 범위](docs/DEVELOPMENT_PLAN.md#2-의존성과-배포)와 [단계별 완료 조건](docs/DEVELOPMENT_PLAN.md#10-개발-순서)을 확인할 수 있습니다.

@@ -5,17 +5,16 @@ import json
 import os
 from pathlib import Path
 import platform
-from statistics import median
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
+from benchmarks.http.report import CASES, check_sample, summary
 from check_web import check_http, check_post, server
-
-CASES = [("catalog", 0), ("echo", 1024), ("echo", 65536)]
 
 
 def run(cmd):
@@ -73,17 +72,6 @@ def measure(command, pid, seconds):
     return row
 
 
-def summary(rows):
-    for case, size in CASES:
-        for language in ["Paca", "Go"]:
-            group = [r for r in rows if r["language"] == language and r["size"] == size]
-            print(f"{case:7} {size:5} {language:4}", end=" ")
-            for key in ("success_per_second", "p50_ms", "p99_ms", "started_p99_ms", "dispatch_p99_ms"):
-                values = [r[key] for r in group]
-                print(f"{key}={median(values):.3f} [{min(values):.3f}, {max(values):.3f}]", end=" ")
-            print(f"errors={sum(r['errors'] + r['dropped'] for r in group)}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
@@ -116,7 +104,8 @@ def main():
         with args.output.open("x", encoding="utf-8") as output:
             print(json.dumps(meta), file=output, flush=True)
             for repeat in range(args.repeats):
-                for index, (name, size) in enumerate(CASES):
+                for index, (_, size) in enumerate(CASES):
+                    name = "catalog" if size == 0 else "echo"
                     rate = args.large_rate if size == 65536 else args.rate
                     order = ["Paca", "Go"]
                     if (repeat + index) % 2:
@@ -133,6 +122,7 @@ def main():
                                                   "-warmup", str(args.warmup), "-seconds", str(args.seconds)], pid, args.seconds)
                         row.update(repeat=repeat+1, language=language, size=size, target=rate)
                         print(json.dumps(row, separators=(",", ":")), file=output, flush=True)
+                        check_sample(row, args.seconds)
                         del row["latency_us"]
                         rows.append(row)
                         print(f"{repeat+1:2}/{args.repeats} {language:4} {size:5} {row['ok']}/{row['offered']} "
