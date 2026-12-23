@@ -653,6 +653,10 @@ impl<'a> Parser<'a> {
                     }
                 }
                 s if s.starts_with('"') => ExprKind::Text(decode(p.take())),
+                "-" => {
+                    p.take();
+                    ExprKind::Int(format!("-{}", p.number()?.text))
+                }
                 s if s.as_bytes().first().is_some_and(u8::is_ascii_digit) => {
                     ExprKind::Int(p.take().text.to_owned())
                 }

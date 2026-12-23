@@ -253,6 +253,11 @@ impl FunctionBody<'_> {
                 args,
                 propagate,
             } => {
+                if let Some(op) = crate::arithmetic::operation(&name.text) {
+                    let receiver = self.expr(&args[0]);
+                    let rhs = args.get(1).map(|v| self.expr(v)).unwrap_or_default();
+                    return format!("({receiver}).{}({rhs})", op.method);
+                }
                 let args = args
                     .iter()
                     .map(|arg| self.expr(arg))

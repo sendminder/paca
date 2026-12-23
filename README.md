@@ -2,7 +2,7 @@
 
 Paca는 사람이 읽고 AI가 쓰기 쉬운 웹 서비스용 컴파일 언어입니다. 같은 함수를 REST와 단건 gRPC에 연결하고 하나의 네이티브 실행 파일로 빌드합니다.
 
-**문법 초안 0.3** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
+**문법 초안 0.4** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
 현재 macOS arm64와 에뮬레이션한 Linux x86-64에서 실행을 확인한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
 
@@ -40,6 +40,7 @@ cd paca
 | [실패 전파와 오류별 분기](examples/order.paca) | `./paca run examples/order.paca` |
 | [조건식과 선택 값 테스트](examples/checkout.paca) | `./paca test examples/checkout.paca` |
 | [상품 이름을 수정하고 재고 유지](examples/borrow.paca) | `./paca test examples/borrow.paca` |
+| [정수 계산과 범위 초과 처리](examples/arithmetic.paca) | `./paca test examples/arithmetic.paca` |
 | [서비스 계약 검사](examples/catalog.paca) | `./paca check examples/catalog.paca` |
 | [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
@@ -79,6 +80,28 @@ func createOrder(quantity: i32, stock: i32) -> Order fails OrderError {
 ```
 
 `try`를 빼면 처리하지 않은 오류로 `E0301`이 발생합니다. `match`에서 오류 분기를 하나 빼면 `E0303`과 함께 빠진 경우를 알려 줍니다.
+
+### 범위를 넘을 수 있는 계산
+
+[재고 예제](examples/arithmetic.paca)에서 `checkedSub(stock, quantity)`는 뺄셈 결과를 `Some(remaining)`으로 반환합니다. 결과가 정수 범위를 벗어나면 `None`입니다. 재고가 음수인 경우와 계산 자체가 불가능한 경우를 구분할 수 있습니다.
+
+```paca
+func canReserve(stock: i32, quantity: i32) -> bool {
+    if (quantity < 1) {
+        return false
+    }
+    match (checkedSub(stock, quantity)) {
+        case Some(remaining) {
+            return remaining >= 0
+        }
+        case None {
+            return false
+        }
+    }
+}
+```
+
+덧셈, 뺄셈, 곱셈, 나눗셈, 나머지와 부호 변경에는 [같은 규칙](syntax/README.md#정수-계산)을 적용합니다. 예를 들어 `checkedDiv(9, 0)`은 디버그와 릴리스에서 모두 `None`입니다.
 
 ### 호출이 끝나면 다시 쓰는 값
 

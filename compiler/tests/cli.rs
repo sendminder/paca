@@ -695,3 +695,52 @@ func testReborrowAndReleaseOnError() -> bool {
         assert!(output.stderr.is_empty());
     }
 }
+
+#[test]
+fn arithmetic_preserves_order_and_boundaries_in_both_profiles() {
+    let p = Project::new();
+    let more = r#"
+func takeAndSet(value: &var i32, next: i32) -> i32 {
+    let old = value
+    value = next
+    return old
+}
+
+func testArgumentOrder() -> bool {
+    var n: i32 = 10
+    let value = checkedSub(takeAndSet(&var n, 3), takeAndSet(&var n, 5))
+    return value == Some(7) and n == 5 and checkedSub(1, n) == Some(-4)
+}
+
+func testSmallIntegers() -> bool {
+    let lo: i32 = -2147483648
+    let hi: i32 = 2147483647
+    return checkedAdd(1, hi) == None and checkedSub(lo, 1) == None and checkedMul(hi, 2) == None and checkedDiv(lo, -1) == None and checkedRem(lo, -1) == None and checkedNeg(lo) == None and checkedNeg(hi) == Some(-2147483647)
+}
+
+func testLargeIntegers() -> bool {
+    let lo = -9223372036854775808
+    let hi = 9223372036854775807
+    return checkedAdd(hi, 1) == None and checkedSub(lo, 1) == None and checkedMul(2, hi) == None and checkedDiv(lo, -1) == None and checkedRem(lo, -1) == None and checkedNeg(lo) == None and checkedNeg(hi) == Some(-9223372036854775807)
+}
+
+func testRounding() -> bool {
+    return checkedDiv(-7, 3) == Some(-2) and checkedRem(-7, 3) == Some(-1) and checkedDiv(7, -3) == Some(-2) and checkedRem(7, -3) == Some(1) and checkedRem(0, 0) == None
+}
+"#;
+    p.write(format!(
+        "{}\n{more}",
+        include_str!("../../examples/arithmetic.paca")
+    ));
+    for release in [false, true] {
+        let mut command = p.command();
+        command.args(["test", "main.paca"]);
+        if release {
+            command.arg("--release");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stdout.ends_with(b"8 passed, 0 failed\n"));
+        assert!(output.stderr.is_empty());
+    }
+}

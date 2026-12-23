@@ -27,7 +27,7 @@ variant     = TYPE "." TYPE ;
 expression  = test [ "and" test { "and" test } | "or" test { "or" test } ] ;
 test        = "not" atom | atom [ comparison atom ] ;
 comparison  = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
-atom        = STRING | INT | "true" | "false" | "None" | "Some" "(" expression ")"
+atom        = STRING | [ "-" ] INT | "true" | "false" | "None" | "Some" "(" expression ")"
             | NAME [ arguments ] { "." NAME } | TYPE ( "." TYPE | initializer )
             | "(" expression ")" ;
 arguments   = "(" [ argument { "," argument } ] ")" ;

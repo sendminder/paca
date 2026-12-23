@@ -1,0 +1,36 @@
+func canReserve(stock: i32, quantity: i32) -> bool {
+    if (quantity < 1) {
+        return false
+    }
+    match (checkedSub(stock, quantity)) {
+        case Some(remaining) {
+            return remaining >= 0
+        }
+        case None {
+            return false
+        }
+    }
+}
+
+func testExactStock() -> bool {
+    return canReserve(7, 7) and not canReserve(7, 8)
+}
+
+func testOverflow() -> bool {
+    let result: Option<i32> = checkedAdd(2147483647, 1)
+    return result == None
+}
+
+func testDivideByZero() -> bool {
+    return checkedDiv(9, 0) == None
+}
+
+func testSignedIntegers() -> bool {
+    return checkedMul(-3, 2) == Some(-6) and checkedRem(-7, 3) == Some(-1)
+}
+
+func main() {
+    if (canReserve(7, 7)) {
+        print("예약 가능")
+    }
+}

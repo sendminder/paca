@@ -34,7 +34,10 @@ impl<'a> Symbols<'a> {
         }
         for f in &module.functions {
             let name = f.name.text.as_str();
-            if name == "print" || symbols.functions.insert(name, f).is_some() {
+            if name == "print"
+                || crate::arithmetic::operation(name).is_some()
+                || symbols.functions.insert(name, f).is_some()
+            {
                 return Err(duplicate(&f.name));
             }
             if name == "main" && (!f.params.is_empty() || f.result != Type::Unit) {

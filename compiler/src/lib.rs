@@ -1,3 +1,4 @@
+mod arithmetic;
 pub mod ast;
 mod check;
 mod compat;

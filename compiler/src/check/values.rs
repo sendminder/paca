@@ -2,6 +2,34 @@ use super::*;
 use std::collections::BTreeSet;
 
 impl Checker<'_, '_> {
+    pub(super) fn arithmetic(
+        &mut self,
+        args: &[Expr],
+        locals: &mut Locals,
+        hint: Option<&Type>,
+    ) -> Result<Type> {
+        let expected = match hint {
+            Some(Type::Option(inner)) if inner.is_number() => Some(inner.as_ref()),
+            _ => None,
+        };
+        // A literal may appear on either side of an i32 expression. Only
+        // check it out of order when it has no effects. Emission stays left to right.
+        let first = usize::from(args.len() == 2 && hint_needed(&args[0]) > hint_needed(&args[1]));
+        let ty = self.expr(&args[first], locals, expected, Use::Move)?;
+        if !ty.is_number() {
+            return Err(Diagnostic::mismatch(
+                args[first].span,
+                "i32 | i64",
+                &ty.label(),
+                "정수 계산에는 i32 또는 i64 값이 필요합니다.",
+            ));
+        }
+        if args.len() == 2 {
+            self.expr(&args[1 - first], locals, Some(&ty), Use::Move)?;
+        }
+        Ok(Type::Option(Box::new(ty)))
+    }
+
     pub(super) fn initializer(
         &mut self,
         name: &Name,

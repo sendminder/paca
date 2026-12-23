@@ -376,6 +376,19 @@ impl Checker<'_, '_> {
                 args,
                 propagate,
             } => {
+                if let Some(op) = crate::arithmetic::operation(&name.text) {
+                    if *propagate {
+                        return Err(Diagnostic::new(
+                            "E0302",
+                            name.span,
+                            "정수 계산은 Option을 반환합니다. match에서 Some과 None을 처리하세요.",
+                        ));
+                    }
+                    if args.len() != op.arity {
+                        return Err(arity(name, op.arity, args.len()));
+                    }
+                    return self.arithmetic(args, locals, hint);
+                }
                 if name.text == "print" {
                     if *propagate {
                         return Err(Diagnostic::new(
@@ -469,10 +482,24 @@ fn arity(name: &Name, expected: usize, actual: usize) -> Diagnostic {
 }
 
 // Only effect-free literal trees can be checked out of evaluation order.
+fn integer_literal(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(_) => true,
+        ExprKind::Group(inner) => integer_literal(inner),
+        _ => false,
+    }
+}
+
 fn hint_needed(expr: &Expr) -> u8 {
     match &expr.kind {
         ExprKind::Int(_) => 1,
         ExprKind::None => 2,
+        ExprKind::Call { name, args, .. }
+            if crate::arithmetic::operation(&name.text).is_some()
+                && args.iter().all(integer_literal) =>
+        {
+            1
+        }
         ExprKind::Some(inner) | ExprKind::Group(inner) => hint_needed(inner),
         _ => 0,
     }

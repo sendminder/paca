@@ -172,3 +172,17 @@ python3 -B tools/check_runtime.py target/debug/paca --grpc --probe target/probe
 - 양쪽에서 `cargo test --tests --frozen`의 컴파일러 시험 58개가 통과했다. [명령행 시험](../compiler/tests/cli.rs)은 다른 함수에 수정 대여를 전달하고 실패를 처리한 뒤 같은 원본으로 재시도하는 동작을 디버그와 릴리스에서 대조했다.
 - [컴파일 거부 시험](../compiler/tests/borrows.rs)에서 대여 중 이동·수정, 서로 다른 필드를 통한 충돌, 빌린 문자열을 레코드나 `Option`에 담아 유출하는 경우를 포함했다. 문법 검사기 두 개가 예제와 변형 900개의 수락 여부에 동의했다.
 - macOS에서 상품 요청을 `invalid(&request)`로 검사하는 별도 예제를 빌드하고 HTTP·gRPC 응답과 기한 처리를 대조했다. 웹 처리 함수가 받는 요청 자체는 계속 값으로 전달한다.
+
+## 정수 경계와 계산 결과 · 2026-12-23
+
+문법 0.4의 [경계값 대조 시험](../tools/check_arithmetic.py)은 Python의 임의 정밀도 정수로 기댓값을 계산한다. 각 폭에서 최솟값·최댓값, 그 안쪽 값, 0과 부호가 다른 수를 포함한 11개를 고른다. 이항 연산 5개에 121쌍씩, 부호 변경에 11개씩 적용해 `i32`와 `i64`를 합쳐 1,232건이다. 나눗셈은 절댓값으로 몫을 구하고 부호를 적용하며 이 몫으로 나머지를 구한다.
+
+```sh
+cargo build --frozen
+python3 -B tools/check_arithmetic.py target/debug/paca
+./paca test examples/arithmetic.paca --release
+```
+
+- macOS arm64에서 디버그와 릴리스가 각각 1,232건 모두 일치했다. 문법 검사기 두 개의 수락 여부도 1,107개 입력에서 일치했다.
+- [명령행 회귀 시험](../compiler/tests/cli.rs)은 같은 변수를 수정하는 두 인자의 평가 순서, 두 정수 폭의 최솟값을 -1로 나눌 때의 처리와 음수 몫·나머지를 검사한다.
+- macOS arm64와 외부망을 끈 Linux x86-64 가상 머신에서 컴파일러 시험이 각각 62개 통과했고 [정수 예제](../examples/arithmetic.paca)도 두 환경에서 4개 모두 통과했다.
