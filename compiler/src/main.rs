@@ -14,6 +14,7 @@ const HELP: &str = "Paca — native language prototype
 Usage:
   paca check <file.paca> [--syntax-only]
   paca fmt <file.paca> [--check]
+  paca schema openapi <file.paca> [-o <openapi.json>]
   paca schema proto <file.paca> [-o <schema.proto>]
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
@@ -59,6 +60,7 @@ fn parse(
         Some("fmt") => Action::Fmt,
         Some("schema") => match args.next().as_deref().and_then(|x| x.to_str()) {
             Some("proto") => Action::Schema(Schema::Proto),
+            Some("openapi") => Action::Schema(Schema::OpenApi),
             _ => return Err(HELP.into()),
         },
         Some("build") => Action::Build,

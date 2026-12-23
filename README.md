@@ -6,7 +6,7 @@ Paca는 사람이 읽고 AI가 작성하기 쉬운 웹 서비스용 프로그래
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)
 
-[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 Protobuf 스키마를 생성할 수 있습니다. 서버 실행은 구현 중입니다.
+[첫 예제](examples/hello.paca)와 [재고 판단 예제](examples/decision.paca)를 네이티브 실행 파일로 빌드할 수 있습니다. [주문](examples/order.paca)과 [결제](examples/checkout.paca) 예제에서 레코드, 열거형, `Option`과 오류 처리도 실행할 수 있습니다. 서비스 선언은 타입을 검사하고 OpenAPI와 Protobuf 스키마를 생성할 수 있습니다. 서버 실행은 구현 중입니다.
 
 ```paca
 func main() {
@@ -112,12 +112,16 @@ service Catalog {
 }
 ```
 
-서비스 계약을 검사하고 `.proto`를 생성합니다. `-o`를 생략하면 표준 출력으로 내보냅니다.
+서비스 계약을 검사하고 OpenAPI 3.1.1 문서와 `.proto`를 생성합니다. `-o`를 생략하면 표준 출력으로 내보냅니다.
 
 ```sh
 ./paca check examples/catalog.paca
+./paca schema openapi examples/catalog.paca -o target/openapi.json
 ./paca schema proto examples/catalog.paca -o target/catalog.proto
+python3 -B tools/check_schemas.py target/debug/paca
 ```
+
+`tools/check_schemas.py`에 `--external`을 붙이면 설치된 `protoc`와 `openapi-spec-validator`로 독립 검증을 추가합니다. 이 두 도구는 스키마 생성에 필요하지 않습니다.
 
 필드 번호 중복, 경로 변수 누락, 잘못된 처리 함수와 오류 응답 누락을 빌드 전에 검사합니다. `GET`은 모든 요청 필드를 경로에서, `POST`는 JSON 본문에서 받도록 선언합니다. 현재 `message`에는 `bool`, `i32`, `i64`, `string`, `bytes` 필드를 쓸 수 있습니다.
 

@@ -126,3 +126,53 @@ fn protocol_requirements_follow_each_handlers_actual_exposure() {
     );
     check(two_services.as_bytes()).unwrap();
 }
+
+#[test]
+fn openapi_distinguishes_post_bodies_path_parameters_and_wire_types() {
+    let schema = check(
+        br#"message Request {
+    id: i64 tag 1
+    payload: bytes tag 2
+    active: bool tag 3
+}
+enum Error { Bad
+Invalid }
+service Api {
+    http POST "/items" calls addItem
+    on Error.Bad http 400
+    on Error.Invalid http 400
+}
+func addItem(input: Request) -> Request fails Error { return input }"#,
+    )
+    .unwrap()
+    .schema(Schema::OpenApi)
+    .unwrap();
+    for attribute in [
+        "requestBody",
+        "contentEncoding",
+        "base64",
+        "boolean",
+        "pattern",
+        "application/problem+json",
+        "Bad",
+        "Invalid",
+    ] {
+        assert!(schema.contains(attribute), "{attribute}");
+    }
+    assert!(!schema.contains("parameters"));
+    assert_eq!(schema.matches(r#""400":"#).count(), 1);
+    let grpc = CATALOG
+        .replace("http GET \"/v1/items/{id}\" calls getItem", "")
+        .replace(" http 400", "")
+        .replace(" http 404", "");
+    assert_eq!(
+        check(grpc.as_bytes())
+            .unwrap()
+            .schema(Schema::OpenApi)
+            .unwrap_err()
+            .code,
+        "E0505"
+    );
+    let hello = check(include_bytes!("../../examples/hello.paca")).unwrap();
+    assert_eq!(hello.schema(Schema::Proto).unwrap_err().code, "E0505");
+}
