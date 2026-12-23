@@ -44,7 +44,8 @@ class SyntaxTests(unittest.TestCase):
                     check(block.encode(), style=True)
 
     def test_documentation_links(self):
-        for document in (*DOCUMENTS, ROOT / "sdk/web/README.md", ROOT / "docs/VERIFICATION.md"):
+        for document in (*DOCUMENTS, ROOT / "sdk/web/README.md",
+                         ROOT / "docs/VERIFICATION.md", ROOT / "benchmarks/http/README.md"):
             text = document.read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", text):
                 if link.startswith(("https://", "http://", "#")):

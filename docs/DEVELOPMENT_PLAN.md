@@ -573,6 +573,8 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 
 ### Go와 서비스 성능 비교
 
+[로컬 HTTP 예비 비교](../benchmarks/http/README.md)는 상품 조회와 두 JSON 크기의 기능을 대조한 뒤 고정 요청률에서 지연을 측정한다. 아래 정식 성능 기준은 별도 부하 발생기에서 검증한다.
+
 기준 구현은 REST의 경우 [Go net/http](https://pkg.go.dev/net/http)와 `encoding/json`, gRPC의 경우 [grpc-go](https://github.com/grpc/grpc-go)다. 두 쪽 모두 최적화한 배포 빌드를 사용한다. Go 버전과 [GC 설정](https://go.dev/doc/gc-guide), CPU 한도, 메모리 한도를 결과에 포함한다.
 
 | 부하 | 비교하는 일 | 잘못된 최적화를 막는 검사 |
