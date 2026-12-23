@@ -2,7 +2,7 @@
 
 Paca는 사람이 읽고 AI가 쓰기 쉬운 웹 서비스용 컴파일 언어입니다. 같은 함수를 REST와 단건 gRPC에 연결하고 하나의 네이티브 실행 파일로 빌드합니다.
 
-**문법 초안 0.4** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
+**문법 초안 0.4** · [개발 현황과 다음 작업](docs/STATUS.md) · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
 현재 macOS arm64와 에뮬레이션한 Linux x86-64에서 실행을 확인한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
 
@@ -260,12 +260,14 @@ python3 -B -m unittest discover -s tests
 
 ## 개발 현황
 
+[현황 문서](docs/STATUS.md)에서 검증한 범위, 아직 남은 일과 다음 작업의 우선순위를 확인할 수 있습니다.
+
 | 단계 | 목표와 관련 문서 |
 |---|---|
 | 문법 · M0 | [문법 정의](syntax/paca.ebnf), [문법 가이드](syntax/README.md), [회귀 테스트](tests/test_syntax.py) |
 | 검증 완료 · M1 | [첫 컴파일러](docs/DEVELOPMENT_PLAN.md#3-첫-컴파일러)로 macOS arm64와 Linux x86-64 가상 머신에서 [오프라인 빌드와 독립 실행](docs/VERIFICATION.md) |
 | 진행 중 · M2–M3 | [타입과 오류 처리](docs/DEVELOPMENT_PLAN.md#4-언어-규칙), [소유권과 동시성](docs/DEVELOPMENT_PLAN.md#6-메모리와-동시성) 검사 |
 | 로컬 실행 · M4–M5 | [REST와 gRPC](docs/DEVELOPMENT_PLAN.md#7-rest와-grpc) 서비스 실행과 클라이언트 호환성 검증 |
-| M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크), [로컬 HTTP 예비 측정](benchmarks/http/results/README.md) |
+| 진행 중 · M6–M7 | [운영과 보안](docs/DEVELOPMENT_PLAN.md#8-운영과-보안) 검증, [Go 성능 비교와 AI 코드 작성 평가](docs/DEVELOPMENT_PLAN.md#9-검증과-벤치마크), [로컬 HTTP 예비 측정](benchmarks/http/results/README.md) |
 
 [통합 개발 문서](docs/DEVELOPMENT_PLAN.md)에서 [의존성의 범위](docs/DEVELOPMENT_PLAN.md#2-의존성과-배포)와 [단계별 완료 조건](docs/DEVELOPMENT_PLAN.md#10-개발-순서)을 확인할 수 있습니다.

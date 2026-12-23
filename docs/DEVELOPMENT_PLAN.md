@@ -1,8 +1,8 @@
 # Paca 통합 개발 문서
 
-**설계 초안 0.4 · 2026-12-23 · 컴파일러 구현 단계**
+**설계 초안 0.4 · 2026-12-24 · 로컬 웹 서비스 검증 단계**
 
-[프로젝트 소개](../README.md) · [문법 요약](../syntax/README.md) · [예제 모음](../examples/)
+[프로젝트 소개](../README.md) · [개발 현황과 다음 작업](STATUS.md) · [문법 요약](../syntax/README.md) · [예제 모음](../examples/)
 
 Paca는 AI가 읽고 고치기 쉬운 코드로 안전한 웹 서비스를 만들고, 외부 패키지를 추가하지 않고도 실행 파일 하나로 배포하는 것을 목표로 하는 컴파일 언어다. 첫 제품은 REST와 gRPC를 제공하는 소형 백엔드다.
 
@@ -610,7 +610,7 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 
 ## 10. 개발 순서
 
-각 단계는 이전 단계의 시험을 유지한다. 구현 범위가 커지면 일정을 추정하기 전에 통과 조건을 작은 단위로 나눈다.
+[다음 작업 순서](STATUS.md#다음-작업-순서)는 현재까지의 검증 결과를 바탕으로 정한다. 각 단계는 이전 단계의 시험을 유지한다. 구현 범위가 커지면 일정을 추정하기 전에 통과 조건을 작은 단위로 나눈다.
 
 | 단계 | 결과물 | 다음 단계로 넘어가는 조건 | 현재 |
 |---|---|---|---|
@@ -625,7 +625,7 @@ grpcurl -plaintext -import-path . -proto catalog.proto \
 
 **첫 사용자 시연은 M4**다. 코드를 처음 본 개발자가 SDK만으로 상품 API를 빌드하고, 서버에서 상품 7과 8에 대해 각각 200과 404를 확인하는 것이 목표다. 외부 서비스 운영 여부는 M6의 증거를 보고 별도 판단한다.
 
-### 첫 작업 단위
+### M1에서 완료한 작업
 
 M1 착수 시 `rustc --version --verbose`, `cargo --version`, `cc --version`으로 호스트와 도구를 기록한다. 도구 버전 고정 후에는 프로젝트 전용 경로에서 같은 버전으로 다시 빌드한다. M1에는 Protobuf 도구가 필요 없다. `protoc`는 M5에서 생성한 스키마를 독립적으로 검증할 때 사용한다.
 
@@ -638,24 +638,25 @@ M1 착수 시 `rustc --version --verbose`, `cargo --version`, `cc --version`으�
 | 05 | Rust 출력과 빌드 도구 실행, `build`와 `run` 연결 | 한글과 중괄호 출력 보존. 빌드 실패 시 기존 결과 보존 |
 | 06 | 대상별 오프라인 통합 시험 | 실행 파일, 도구 구성, 종료 상태, 테스트 기록으로 M1 판정 |
 
-### 제안하는 저장소 구조
+### 현재 저장소 구조
 
-문서, 문법표, 기준 예제, 검사 도구와 `compiler/`를 두었다. 나머지 경로는 필요한 단계에서 만든다.
+웹 런타임은 `sdk/web/`에 있다. 별도 `runtime/`과 `std/` 디렉터리는 아직 만들지 않았다.
 
 ```text
 paca/
 ├── README.md                프로젝트 안내
 ├── docs/
+│   ├── STATUS.md            구현 현황과 다음 작업
 │   ├── DEVELOPMENT_PLAN.md  설계와 단계별 판정 기준
-│   └── decisions/           중요한 선택의 근거와 재검토 조건
+│   ├── VERIFICATION.md      시험 환경, 명령과 결과
+│   └── verification/        대상별 실행 기록
 ├── syntax/                  문법 요약과 기계 판독용 EBNF
-├── tools/                   설계 검사용 도구
-├── compiler/                CLI, 구문·타입·안전성 검사, IR, Rust 생성
-├── runtime/                 작업, 자원, 서비스 실행
-├── std/                     Paca에서 보이는 표준 모듈
-├── examples/                hello, order, checkout, catalog
-├── tests/                   정상·오류 자료, 호환성, 배포 시험
-└── benchmarks/              Paca와 Go 기준 구현, 부하 조건, 결과
+├── tools/                   SDK 제작과 오프라인·통신 검증 도구
+├── compiler/                CLI, 구문·타입·안전성 검사, Rust와 스키마 생성
+├── sdk/web/                 선택형 웹 SDK, 런타임과 구성품 목록
+├── examples/                일반 프로그램과 REST·gRPC 예제
+├── tests/                   문법, 문서, SDK 목록과 평가 도구 회귀 시험
+└── benchmarks/              코드 수정 과제와 Go HTTP 비교 자료
 ```
 
 ## 11. 결정 기록
