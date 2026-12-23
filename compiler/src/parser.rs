@@ -150,6 +150,13 @@ impl<'a> Parser<'a> {
                 "소문자로 시작하는 이름이 필요합니다."
             }));
         }
+        if word.len() > 128 {
+            return Err(Diagnostic::new(
+                "E0102",
+                self.current().span,
+                "이름은 128자 이내로 작성하세요.",
+            ));
+        }
         Ok(self.name_token())
     }
     fn number(&mut self) -> Result<Name> {
@@ -192,6 +199,13 @@ impl<'a> Parser<'a> {
             while self.eat(".") {
                 text.push('.');
                 text.push_str(&self.name(false)?.text);
+                if text.len() > 255 {
+                    return Err(Diagnostic::new(
+                        "E0102",
+                        self.span(0),
+                        "패키지 이름은 255자 이내로 작성하세요.",
+                    ));
+                }
             }
             self.expect("\n")?;
             Some(text)
@@ -597,7 +611,7 @@ impl<'a> Parser<'a> {
                 }
                 _ => {
                     let name = p.name(false)?;
-                    let mut value = if p.text() == "(" {
+                    let value = if p.text() == "(" {
                         p.call(name, false)?
                     } else {
                         Expr {
@@ -605,19 +619,17 @@ impl<'a> Parser<'a> {
                             kind: ExprKind::Name(name),
                         }
                     };
-                    let mut count = 0;
+                    if p.text() != "." {
+                        return Ok(value);
+                    }
+                    let mut fields = Vec::new();
                     while p.eat(".") {
-                        count += 1;
-                        if count > MAX_DEPTH {
+                        if fields.len() >= MAX_DEPTH {
                             return Err(p.limit());
                         }
-                        let field = p.name(false)?;
-                        value = Expr {
-                            kind: ExprKind::Field(Box::new(value), field),
-                            span: p.span(start),
-                        };
+                        fields.push(p.name(false)?);
                     }
-                    return Ok(value);
+                    ExprKind::Field(Box::new(value), fields)
                 }
             };
             Ok(Expr {

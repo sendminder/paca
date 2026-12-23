@@ -138,7 +138,7 @@ pub enum ExprKind {
     },
     Init(Name, Vec<(Name, Expr)>),
     Variant(Variant),
-    Field(Box<Expr>, Name),
+    Field(Box<Expr>, Vec<Name>),
     Some(Box<Expr>),
     None,
     Group(Box<Expr>),

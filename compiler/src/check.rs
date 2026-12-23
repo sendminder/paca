@@ -5,6 +5,7 @@ use crate::{
     diagnostic::{Diagnostic, Result, Span},
 };
 use std::collections::BTreeMap;
+mod budget;
 mod declarations;
 mod selection;
 mod service;
@@ -74,6 +75,7 @@ pub fn analyze(module: Module) -> Result<Program> {
     let symbols = Symbols::collect(&module)?;
     let contract = symbols.contract(&module)?;
     let mut literals = BTreeMap::new();
+    let mut bodies = BTreeMap::new();
     for f in &module.functions {
         let mut locals = Locals::default();
         for param in &f.params {
@@ -81,6 +83,8 @@ pub fn analyze(module: Module) -> Result<Program> {
         }
         let mut checker = Checker {
             function: f,
+            body: budget::Body::default(),
+            expr_depth: 0,
             symbols: &symbols,
             literals: &mut literals,
         };
@@ -91,7 +95,9 @@ pub fn analyze(module: Module) -> Result<Program> {
                 "값을 반환하지 않는 실행 경로가 있습니다.",
             ));
         }
+        bodies.insert(f.name.text.as_str(), checker.body);
     }
+    budget::validate(&contract, &symbols.functions, &bodies)?;
     Ok(Program {
         module,
         literals,
@@ -159,6 +165,8 @@ impl Use {
 }
 
 struct Checker<'a, 'b> {
+    body: budget::Body,
+    expr_depth: usize,
     function: &'a Function,
     symbols: &'a Symbols<'a>,
     literals: &'b mut BTreeMap<usize, Type>,
@@ -168,6 +176,7 @@ impl Checker<'_, '_> {
     fn block(&mut self, body: &[Statement], locals: &mut Locals) -> Result<bool> {
         let mut returns = false;
         for stmt in body {
+            self.body.steps += 1;
             if returns {
                 return Err(Diagnostic::new(
                     "E0206",
@@ -254,7 +263,17 @@ impl Checker<'_, '_> {
         hint: Option<&Type>,
         usage: Use,
     ) -> Result<Type> {
+        self.body.steps += 1;
+        if self.expr_depth >= 64 {
+            return Err(Diagnostic::new(
+                "E0102",
+                expr.span,
+                "식의 연산 중첩 한도를 초과했습니다.",
+            ));
+        }
+        self.expr_depth += 1;
         let ty = self.infer(expr, locals, hint, usage)?;
+        self.expr_depth -= 1;
         if ty == Type::Unit && usage != Use::Discard {
             return Err(Diagnostic::new(
                 "E0201",
@@ -395,6 +414,7 @@ impl Checker<'_, '_> {
                 for (arg, param) in args.iter().zip(&f.params) {
                     self.expr(arg, locals, Some(&param.ty), Use::Move)?;
                 }
+                self.body.calls.push(name.clone());
                 self.call_result(f, name, *propagate, usage)?
             }
             ExprKind::Some(inner) => {

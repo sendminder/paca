@@ -123,7 +123,9 @@ impl<'a> Symbols<'a> {
         let (mut size, mut height) = (1, 1);
         for field in &r.fields {
             let mut ty = &field.ty;
+            let mut wrappers = 0;
             while let Type::Option(inner) = ty {
+                wrappers += 1;
                 ty = inner;
                 size += 1;
             }
@@ -132,10 +134,11 @@ impl<'a> Symbols<'a> {
             {
                 let (count, h) = self.record_size(next, cache, depth + 1)?;
                 size += count;
-                height = height.max(h + 1);
+                height = height.max(h + 1 + wrappers);
             } else {
                 size += 1;
             }
+            height = height.max(1 + wrappers);
             if size > 2048 || height > 32 {
                 return Err(limit());
             }

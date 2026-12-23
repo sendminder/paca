@@ -51,3 +51,22 @@ fn nesting_is_bounded() {
     let input = format!("func f() {{ return x{} }}", ".x".repeat(2000));
     assert_eq!(parse(input.as_bytes()).unwrap_err().code, "E0102");
 }
+
+#[test]
+fn combined_nesting_is_checked_before_recursive_analysis() {
+    let mut expr = "n".to_string();
+    for _ in 0..36 {
+        expr = format!("walk({expr}){}", ".a".repeat(40));
+    }
+    let input = format!("func walk(n: i32) -> i32 {{ return {expr} }}");
+    parse(input.as_bytes()).unwrap();
+    let err = paca::check(input.as_bytes()).unwrap_err();
+    assert!(matches!(err.code, "E0102" | "E0208"));
+    let input = format!("func {}() {{ print(\"x\") }}", "f".repeat(129));
+    assert_eq!(parse(input.as_bytes()).unwrap_err().code, "E0102");
+    let input = format!(
+        "package a{}\nfunc f() {{ print(\"x\") }}",
+        ".abc".repeat(70)
+    );
+    assert_eq!(parse(input.as_bytes()).unwrap_err().code, "E0102");
+}

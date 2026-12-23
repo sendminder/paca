@@ -41,32 +41,35 @@ impl Checker<'_, '_> {
     pub(super) fn field(
         &mut self,
         base: &Expr,
-        name: &Name,
+        names: &[Name],
         locals: &mut Locals,
         usage: Use,
     ) -> Result<Type> {
-        let ty = self.expr(base, locals, None, Use::Read)?;
-        let Type::Named(record) = ty else {
-            return Err(Diagnostic::new(
-                "E0208",
-                name.span,
-                "필드는 record 또는 message에서 읽을 수 있습니다.",
-            ));
-        };
-        let field = self
-            .symbols
-            .records
-            .get(record.as_str())
-            .and_then(|r| r.fields.iter().find(|f| f.name.text == name.text))
-            .ok_or_else(|| unknown(name))?;
+        let mut ty = self.expr(base, locals, None, Use::Read)?;
+        for name in names {
+            let Type::Named(record) = ty else {
+                return Err(Diagnostic::new(
+                    "E0208",
+                    name.span,
+                    "필드는 record 또는 message에서 읽을 수 있습니다.",
+                ));
+            };
+            let field = self
+                .symbols
+                .records
+                .get(record.as_str())
+                .and_then(|r| r.fields.iter().find(|f| f.name.text == name.text))
+                .ok_or_else(|| unknown(name))?;
+            ty = field.ty.clone();
+        }
         // A move out of a non-copy field currently consumes the containing record.
         if usage.consumes()
-            && !self.symbols.is_copy(&field.ty)
+            && !self.symbols.is_copy(&ty)
             && let Some(root) = place(base)
         {
             locals.0.get_mut(&root.text).unwrap().moved = true;
         }
-        Ok(field.ty.clone())
+        Ok(ty)
     }
 
     pub(super) fn call_result(

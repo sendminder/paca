@@ -176,3 +176,37 @@ func addItem(input: Request) -> Request fails Error { return input }"#,
     let hello = check(include_bytes!("../../examples/hello.paca")).unwrap();
     assert_eq!(hello.schema(Schema::Proto).unwrap_err().code, "E0505");
 }
+
+#[test]
+fn service_paths_are_bounded_even_with_indirect_calls() {
+    let echo = include_str!("../../examples/echo.paca");
+    reject("E0403", &echo.replace("return input", "return echo(input)"));
+    let indirect = echo.replace("return input", "return relay(input)")
+        + "\nfunc relay(value: Payload) -> Payload { return echo(value) }\n";
+    reject("E0403", &indirect);
+    let independent = format!("{echo}\nfunc internal() -> bool {{ return internal() }}");
+    check(independent.as_bytes()).unwrap();
+
+    fn calls(depth: usize, twice: bool) -> String {
+        let mut source =
+            include_str!("../../examples/echo.paca").replace("return input", "return step0(input)");
+        for i in 0..depth {
+            let next = format!("step{}", i + 1);
+            let call = if twice {
+                format!("{next}({next}(item))")
+            } else {
+                format!("{next}(item)")
+            };
+            source.push_str(&format!(
+                "\nfunc step{i}(item: Payload) -> Payload {{ return {call} }}\n"
+            ));
+        }
+        source.push_str(&format!(
+            "\nfunc step{depth}(item: Payload) -> Payload {{ return item }}\n"
+        ));
+        source
+    }
+    check(calls(12, true).as_bytes()).unwrap();
+    reject("E0102", &calls(24, true));
+    reject("E0102", &calls(1000, false));
+}

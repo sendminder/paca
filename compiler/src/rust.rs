@@ -225,7 +225,13 @@ impl Program {
             ExprKind::Some(inner) => format!("Some({})", self.expr(inner)),
             ExprKind::None => format!("None::<{}>", self.literals[&value.span.start].rust()),
             ExprKind::Variant(v) => v.rust(),
-            ExprKind::Field(base, name) => format!("{}.p_{}", self.expr(base), name.text),
+            ExprKind::Field(base, names) => {
+                let mut path = self.expr(base);
+                for name in names {
+                    write!(path, ".p_{}", name.text).unwrap();
+                }
+                path
+            }
             ExprKind::Init(name, fields) => {
                 let fields = fields
                     .iter()
