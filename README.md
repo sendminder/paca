@@ -252,6 +252,8 @@ python3 -B -m unittest discover -s tests
 
 [Python 문법 검사기](tools/check_syntax.py)는 Python 3 표준 라이브러리만 사용합니다. Rust 도구가 없어도 문법과 선택적인 괄호 스타일을 검사할 수 있습니다. 검사 실패는 종료 코드 `1`, 파일이나 명령 인자 오류는 `2`입니다.
 
+[코드 수정 과제](benchmarks/edits/README.md)에는 주문 상한 추가, 결제 조건의 괄호 수정, HTTP 경로 변경 문제가 있습니다. `python3 -B benchmarks/edits/grade.py verify target/debug/paca`로 기준 답안과 오답을 대조할 수 있습니다. 채점기는 문법·타입·계약·실행 결과를 나눠서 기록합니다.
+
 ## 개발 현황
 
 | 단계 | 목표와 관련 문서 |
