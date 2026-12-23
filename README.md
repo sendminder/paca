@@ -32,6 +32,7 @@ python3 tools/check_syntax.py --style examples/*.paca
 
 ```sh
 ./paca check examples/hello.paca
+./paca fmt --check examples/order.paca
 ./paca check --syntax-only examples/catalog.paca
 ./paca run examples/hello.paca
 ./paca run examples/decision.paca
@@ -110,6 +111,10 @@ service Catalog {
     on ItemError.Missing http 404 grpc NOT_FOUND
 }
 ```
+
+## 코드 정리
+
+`./paca fmt --check examples/order.paca`는 파일을 바꾸지 않고 확인합니다. 정리가 필요하면 `S0102`와 종료 코드 `1`을 반환합니다. `./paca fmt examples/order.paca`는 문법이 맞는 파일의 들여쓰기, 공백과 줄바꿈을 정리합니다. 명시한 괄호와 주석을 유지하고, 토큰이 달라지면 원본을 교체하지 않습니다.
 
 ## 오류 확인과 자동화
 

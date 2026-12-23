@@ -1,19 +1,15 @@
+mod files;
 mod native;
+use files::read_source;
 
-use paca::{Entry, MAX_SOURCE_BYTES, check, diagnostic::quote};
-use std::{
-    env,
-    ffi::OsString,
-    fs::File,
-    io::{self, Read},
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use paca::{Entry, check, diagnostic::quote};
+use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "Paca — native language prototype
 
 Usage:
   paca check <file.paca> [--syntax-only]
+  paca fmt <file.paca> [--check]
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
   paca test <file.paca> [--release]
@@ -25,6 +21,8 @@ Use --format json to emit structured diagnostics on stderr.";
 enum Action {
     Check,
     Syntax,
+    Fmt,
+    FmtCheck,
     Build,
     Run,
     Test,
@@ -52,6 +50,7 @@ fn parse(
             return Ok(None);
         }
         Some("check") => Action::Check,
+        Some("fmt") => Action::Fmt,
         Some("build") => Action::Build,
         Some("run") => Action::Run,
         Some("test") => Action::Test,
@@ -60,6 +59,7 @@ fn parse(
     let (mut source, mut output, mut release) = (None, None, false);
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--check") if action == Action::Fmt => action = Action::FmtCheck,
             Some("--syntax-only") if action == Action::Check => action = Action::Syntax,
             Some("--format") => match args.next().as_deref().and_then(|x| x.to_str()) {
                 Some("json") => *json = true,
@@ -91,20 +91,6 @@ fn parse(
     }))
 }
 
-fn read_source(path: &Path) -> io::Result<Vec<u8>> {
-    if !path.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "일반 파일이 필요합니다.",
-        ));
-    }
-    let file = File::open(path)?;
-    let mut input = Vec::new();
-    file.take((MAX_SOURCE_BYTES + 1) as u64)
-        .read_to_end(&mut input)?;
-    Ok(input)
-}
-
 fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let Some(options) = parse(env::args_os().skip(1), json)? else {
         return Ok(ExitCode::SUCCESS);
@@ -112,6 +98,34 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let path = &options.source;
     let filename = path.to_string_lossy();
     let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
+    if matches!(options.action, Action::Fmt | Action::FmtCheck) {
+        let formatted = match paca::format_source(&input) {
+            Ok(formatted) => formatted,
+            Err(err) => {
+                eprintln!("{}", err.render(&filename, &input, *json));
+                return Ok(ExitCode::FAILURE);
+            }
+        };
+        if formatted.as_bytes() != input {
+            if options.action == Action::FmtCheck {
+                let start = input
+                    .iter()
+                    .zip(formatted.as_bytes())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                let err = paca::diagnostic::Diagnostic::new(
+                    "S0102",
+                    paca::diagnostic::Span { start, end: start },
+                    "포맷이 필요합니다. paca fmt로 정리하세요.",
+                );
+                eprintln!("{}", err.render(&filename, &input, *json));
+                return Ok(ExitCode::FAILURE);
+            }
+            files::replace_source(path, &input, &formatted)
+                .map_err(|err| format!("{filename}: {err}"))?;
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     if options.action == Action::Syntax {
         if let Err(err) = paca::parse(&input) {
             eprintln!("{}", err.render(&filename, &input, *json));
@@ -127,7 +141,9 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
         }
     };
     let entry = match options.action {
-        Action::Check | Action::Syntax => return Ok(ExitCode::SUCCESS),
+        Action::Check | Action::Syntax | Action::Fmt | Action::FmtCheck => {
+            return Ok(ExitCode::SUCCESS);
+        }
         Action::Test => Entry::Tests,
         Action::Run | Action::Build => Entry::Main,
     };
@@ -139,7 +155,7 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
         }
     };
     match options.action {
-        Action::Check | Action::Syntax => unreachable!(),
+        Action::Check | Action::Syntax | Action::Fmt | Action::FmtCheck => unreachable!(),
         Action::Build => {
             let output = options.output.unwrap_or_else(|| path.with_extension(""));
             native::build(path, &source, &output, options.release)

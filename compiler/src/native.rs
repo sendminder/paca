@@ -1,79 +1,10 @@
 //! Native build driver. Publish an executable only after the backend succeeds.
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use crate::files::{Scratch, verify_destination};
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
     process::{Command, ExitStatus},
-    sync::atomic::{AtomicU64, Ordering},
 };
-
-pub struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(parent: &Path) -> io::Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        builder.mode(0o700);
-        for _ in 0..128 {
-            let path = parent.join(format!(
-                ".paca-build-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            match builder.create(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "임시 빌드 경로를 생성하지 못했습니다.",
-        ))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn verify_destination(input: &Path, output: &Path) -> io::Result<()> {
-    if output.extension().is_some_and(|ext| ext == "paca") {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            ".paca 소스 파일을 덮어쓸 수 없습니다.",
-        ));
-    }
-    let metadata = match fs::symlink_metadata(output) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    if !metadata.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "출력 경로는 일반 파일이어야 합니다.",
-        ));
-    }
-    #[cfg(unix)]
-    let same = {
-        let src = fs::metadata(input)?;
-        src.ino() == metadata.ino() && src.dev() == metadata.dev()
-    };
-    #[cfg(not(unix))]
-    let same = input.canonicalize()? == output.canonicalize()?;
-    if same {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "입력과 출력이 같은 파일입니다.",
-        ));
-    }
-    Ok(())
-}
 
 fn compile(program: &str, dir: &Scratch, release: bool) -> io::Result<PathBuf> {
     let source = dir.0.join("program.rs");

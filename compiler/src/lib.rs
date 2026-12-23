@@ -1,6 +1,8 @@
 pub mod ast;
 mod check;
 pub mod diagnostic;
+mod format;
+pub use format::format_source;
 mod lexer;
 mod parser;
 mod rust;

@@ -331,3 +331,62 @@ fn test_requires_at_least_one_valid_signature_before_invoking_rustc() {
         assert!(String::from_utf8_lossy(&out.stderr).contains(r#""code":"E0209""#));
     }
 }
+
+#[test]
+fn formatter_checks_without_writing_and_never_edits_invalid_input() {
+    let p = Project::new();
+    let src = p.0.join("main.paca");
+    let before = "func  main ( ){print (\"Hi\")}";
+    p.write(before);
+    let check = ["fmt", "--check", "main.paca", "--format", "json"];
+    let out = p.command().args(check).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("S0102"));
+    assert_eq!(fs::read_to_string(&src).unwrap(), before);
+    let fmt = ["fmt", "main.paca"];
+    let out = p.command().args(fmt).env("PATH", "").output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
+    assert_eq!(
+        fs::read_to_string(&src).unwrap(),
+        "func main() {\n    print(\"Hi\")\n}\n"
+    );
+    assert!(p.command().args(check).output().unwrap().status.success());
+    let broken = "func main (  ){if true{print(\"Hi\")}}";
+    p.write(broken);
+    assert_eq!(
+        p.command().args(fmt).output().unwrap().status.code(),
+        Some(1)
+    );
+    assert_eq!(fs::read_to_string(&src).unwrap(), broken);
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn formatter_preserves_access_bits_and_protects_links() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let p = Project::new();
+    let src = p.0.join("main.paca");
+    p.write("func main(){print(\"x\")}");
+    fs::set_permissions(&src, fs::Permissions::from_mode(0o640)).unwrap();
+    symlink(&src, p.0.join("sym.paca")).unwrap();
+    fs::hard_link(&src, p.0.join("hard.paca")).unwrap();
+    for file in ["sym.paca", "hard.paca", "main.paca"] {
+        let out = p.command().args(["fmt", file]).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+    }
+    fs::remove_file(p.0.join("hard.paca")).unwrap();
+    assert!(
+        p.command()
+            .args(["fmt", "main.paca"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::metadata(&src).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert!(p.0.join("sym.paca").is_symlink());
+}

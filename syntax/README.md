@@ -96,4 +96,6 @@ Python 검사기는 EBNF로부터 다음 토큰을 보고 규칙을 고르는 �
 
 `--style`은 `if ((ready))`처럼 한 쌍이 다른 쌍을 그대로 감싸거나 `return (value)`처럼 한 줄의 반환값·대입값 전체를 감싸는 경우 `S0101`을 표시한다. 여러 줄에 걸친 값, 논리식의 부분 묶음, `match (find(id))`의 두 쌍은 유지한다. 원본 파일을 바꾸지 않는다.
 
+`./paca fmt --check examples/checkout.paca`로 컴파일러의 공백 규칙을 검사하고 `./paca fmt examples/checkout.paca`로 적용한다. 들여쓰기는 4칸, 줄바꿈은 LF이며 선언을 빈 줄로 구분한다. 문자열과 괄호는 보존한다. 괄호에 대한 스타일 조언은 Python 검사기의 `--style`에서 별도로 받는다.
+
 일반 출력은 파일과 줄·열을 보여 준다. JSON 모드는 표준 오류에 파일별 첫 진단을 한 줄로 출력한다. `line`과 `column`은 1부터 세고, 열은 유니코드 코드 포인트 기준이다. `start`와 `end`는 0부터 세는 UTF-8 바이트 범위로 끝 위치는 제외한다. `expectedTokens`는 문법상 가능한 다음 토큰의 후보다.
