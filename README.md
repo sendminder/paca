@@ -4,7 +4,7 @@ Paca는 사람이 읽고 AI가 쓰기 쉬운 웹 서비스용 컴파일 언어�
 
 **문법 초안 0.2** · [문법 가이드](syntax/README.md) · [예제](examples/) · [통합 개발 문서](docs/DEVELOPMENT_PLAN.md) · [실행 검증 기록](docs/VERIFICATION.md)
 
-현재 macOS arm64에서 검증한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
+현재 macOS arm64와 에뮬레이션한 Linux x86-64에서 실행을 확인한 개발판입니다. 컴파일러는 Rust 표준 라이브러리만 사용합니다. 웹 서비스는 별도로 준비한 [웹 SDK](sdk/web/README.md)를 사용하며, 앱에 외부 패키지를 추가할 필요가 없습니다. 서버는 루프백에서만 실행됩니다.
 
 ```paca
 func main() {
@@ -43,6 +43,15 @@ cd paca
 | [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
 일반 프로그램의 진입점은 `func main()`입니다. `main`이 없는 함수 파일도 검사하고 테스트할 수 있습니다. `let`은 불변이고 `var`에만 재대입할 수 있습니다. 문자열은 `print`와 비교에서 읽고, 다른 변수에 대입하거나 함수 인자로 전달하면 소유권이 이동합니다.
+
+### Linux x86-64 실행 파일 만들기
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+./paca build examples/hello.paca --target x86_64-unknown-linux-musl --release -o target/hello-linux
+```
+
+결과는 Linux x86-64에서 실행하는 정적 PIE 파일입니다. 웹 서비스에는 [같은 대상의 웹 SDK](sdk/web/README.md#linux-x86-64로-교차-빌드)가 필요합니다. `run`과 `test`는 현재 기기에서 실행합니다. [검증 기록](docs/VERIFICATION.md)에서 Linux 가상 머신의 시험 범위를 확인할 수 있습니다.
 
 ## Paca 코드 읽기
 

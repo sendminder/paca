@@ -6,7 +6,15 @@ use std::{
     process::{Command, ExitStatus},
 };
 
-fn web_sdk() -> io::Result<PathBuf> {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Target {
+    Host,
+    LinuxMusl,
+}
+
+pub const LINUX_MUSL: &str = "x86_64-unknown-linux-musl";
+
+fn web_sdk(target: Target) -> io::Result<PathBuf> {
     let location = if let Some(path) = env::var_os("PACA_WEB_SDK") {
         PathBuf::from(path)
     } else {
@@ -14,24 +22,57 @@ fn web_sdk() -> io::Result<PathBuf> {
         exe.parent()
             .and_then(Path::parent)
             .ok_or_else(|| io::Error::other("Paca SDK 경로를 찾을 수 없습니다."))?
-            .join("paca-web-sdk")
+            .join(match target {
+                Target::Host => "paca-web-sdk".to_owned(),
+                Target::LinuxMusl => format!("paca-web-sdk-{LINUX_MUSL}"),
+            })
     };
     if !location.join("libpaca_web.rlib").is_file() || !location.join("deps").is_dir() {
+        let option = match target {
+            Target::Host => String::new(),
+            Target::LinuxMusl => format!(" --target {LINUX_MUSL}"),
+        };
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            "웹 SDK가 필요합니다. 저장소에서 ./tools/build-web-sdk를 먼저 실행하세요.",
+            format!(
+                "웹 SDK가 필요합니다. 저장소에서 ./tools/build-web-sdk{option} 명령을 먼저 실행하세요."
+            ),
         ));
     }
     location.canonicalize()
 }
 
-fn compile(program: &paca::NativeCode, dir: &Scratch, release: bool) -> io::Result<PathBuf> {
+fn compile(
+    program: &paca::NativeCode,
+    dir: &Scratch,
+    release: bool,
+    target: Target,
+) -> io::Result<PathBuf> {
     let source = dir.0.join("program.rs");
     let executable = dir.0.join("program");
     fs::write(&source, &program.source)?;
     let mut compiler = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
+    let mut remap = dir.0.as_os_str().to_owned();
+    remap.push("=/paca/app");
+    compiler.arg("--remap-path-prefix").arg(remap);
+    if target == Target::LinuxMusl {
+        compiler.args(["--target", LINUX_MUSL]);
+    }
+    // The musl toolchain contains both the CRT and LLD. No host C linker is needed.
+    if target == Target::LinuxMusl
+        || cfg!(all(
+            target_os = "linux",
+            target_arch = "x86_64",
+            target_env = "musl"
+        ))
+    {
+        compiler.arg("-Clinker=rust-lld");
+        if release {
+            compiler.arg("-Cstrip=debuginfo");
+        }
+    }
     if program.web {
-        let sdk = web_sdk()?;
+        let sdk = web_sdk(target)?;
         let mut library = std::ffi::OsString::from("paca_web=");
         library.push(sdk.join("libpaca_web.rlib"));
         let mut deps = std::ffi::OsString::from("dependency=");
@@ -80,6 +121,7 @@ pub fn build(
     program: &paca::NativeCode,
     output: &Path,
     release: bool,
+    target: Target,
 ) -> io::Result<()> {
     let output = std::path::absolute(output)?;
     verify_destination(input, &output)?;
@@ -87,13 +129,13 @@ pub fn build(
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "출력 경로가 필요합니다."))?;
     let dir = Scratch::new(parent)?;
-    let exe = compile(program, &dir, release)?;
+    let exe = compile(program, &dir, release, target)?;
     verify_destination(input, &output)?;
     fs::rename(exe, output)
 }
 
 pub fn run(program: &paca::NativeCode, release: bool) -> io::Result<ExitStatus> {
     let dir = Scratch::new(&std::path::absolute(env::temp_dir())?)?;
-    let exe = compile(program, &dir, release)?;
+    let exe = compile(program, &dir, release, Target::Host)?;
     Command::new(exe).status()
 }

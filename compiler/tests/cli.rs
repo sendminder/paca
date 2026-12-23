@@ -546,3 +546,37 @@ fn new_creates_checkable_tested_starters_without_clobbering_existing_paths() {
     }
     assert_eq!(fs::read_dir(&p.0).unwrap().count(), 2);
 }
+
+#[test]
+fn linux_target_is_explicit_and_only_valid_for_build() {
+    let p = Project::new();
+    p.write(include_str!("../../examples/hello.paca"));
+    let linux = "x86_64-unknown-linux-musl";
+    fs::write(p.0.join("main"), b"existing").unwrap();
+    for args in [
+        &["run", "main.paca", "--target", linux][..],
+        &["test", "main.paca", "--target", linux],
+        &["check", "main.paca", "--target", linux],
+        &["build", "main.paca", "--target"],
+        &["build", "main.paca", "--target", "--version"],
+        &["build", "main.paca", "--target", "unknown.json"],
+        &["build", "main.paca", "--target", linux, "--target", linux],
+    ] {
+        let out = p.command().args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(fs::read(p.0.join("main")).unwrap(), b"existing");
+    }
+    p.write(include_str!("../../examples/catalog.paca"));
+    let out = p
+        .command()
+        .args(["build", "--target", linux, "main.paca", "--release"])
+        .env("PACA_WEB_SDK", p.0.join("absent"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains(&format!("build-web-sdk --target {linux}"))
+    );
+    assert_eq!(fs::read(p.0.join("main")).unwrap(), b"existing");
+}

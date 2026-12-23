@@ -60,3 +60,20 @@ python3 -B tools/check_web.py target/debug/paca --grpc --release
 ### 고정 요청률 HTTP 비교
 
 [예비 측정 기록과 원자료](../benchmarks/http/results/README.md)에 다섯 회차의 지연 분포와 서버 CPU 측정값을 보관한다. 첫 실험에서는 발생기가 예약한 112,500건 중 8건을 보내지 못했다. 동시 작업과 대기열을 각각 16에서 64로 늘리고 두 구현을 모두 다시 측정했을 때 112,500건의 상태, 미디어 타입과 본문이 일치했다. 부하 발생기와 서버가 같은 기기의 CPU를 사용했다.
+
+## Linux x86-64 교차 빌드와 독립 실행 · 2026-12-23
+
+macOS arm64에서 Rust 1.100.1의 `x86_64-unknown-linux-musl` 표준 라이브러리와 `rust-lld`를 사용했다. 앱 빌드에는 대상별 C 컴파일러를 설치하지 않았다.
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+cargo build --frozen
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --frozen --release --target x86_64-unknown-linux-musl
+./tools/build-web-sdk --offline --target x86_64-unknown-linux-musl
+python3 -B tools/check_linux.py target/debug/paca --web
+```
+
+- `hello`, `order`, `catalog`, `echo`를 서로 다른 두 디렉터리에서 같은 도구와 SDK로 빌드했다. 예제마다 결과가 바이트 단위로 일치했고 모두 x86-64 정적 PIE였다. `PT_INTERP`와 `DT_NEEDED` 항목이 없었다. 다른 기기에서 준비한 SDK까지 같은 결과가 나오는지는 별도 검증 대상이다.
+- 최초 빌드에서는 웹 SDK가 Cargo 캐시의 절대 경로를 오류 위치에 기록했다. 빌드 도구에서 저장소, Cargo 캐시, 생성한 Rust 소스의 경로를 고정한 뒤 네 예제에서 임시 빌드 폴더, 저장소, 캐시 경로가 남아 있지 않음을 확인했다.
+- 별도 디스크, 호스트 공유 디렉터리와 외부 네트워크 장치가 없는 QEMU 11.2.0 TCG 가상 머신에 Alpine 3.25.1의 Linux 7.3.9-0-virt x86_64 커널을 부팅했다. 초기 파일 시스템에 BusyBox, musl, 검증할 프로그램과 예제를 넣었다. Rust 도구, Cargo 캐시와 웹 SDK는 넣지 않았다.
+- Linux용 Paca 컴파일러로 예제 여섯 개의 `check`와 `fmt --check`를 통과했다. `hello`는 `Hello, Paca!`를 출력했고 `order`에서 한글로 정상 결과와 두 오류가 출력됐다. `catalog`의 루프백 HTTP 요청은 상품 7에서 `{"id":7,"name":"pen"}`, 상품 8에서 404였다. `SIGTERM` 이후 종료 상태는 0이었다. 에뮬레이션 환경의 속도는 성능 비교에 사용하지 않았다.

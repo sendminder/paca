@@ -24,6 +24,19 @@ Paca의 `service` 선언을 로컬에서 실행할 때 쓰는 선택 구성품�
 - 명시적으로 매핑한 실패는 HTTP에서 `application/problem+json`, gRPC에서 지정한 상태와 오류 항목 이름으로 전송한다. gRPC는 압축하지 않은 메시지 한 개를 받는다.
 - 요청 본문과 단건 메시지의 상한은 각각 1 MiB다. 활성 요청은 최대 128개, 대기는 64개다. 대기와 본문 수신에는 최대 3초를 허용하고 더 짧은 `grpc-timeout`을 우선한다. 종료 신호를 받으면 리스너를 닫고 최대 10초간 진행 중인 연결을 정리한다.
 
+## Linux x86-64로 교차 빌드
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+./tools/build-web-sdk --target x86_64-unknown-linux-musl
+./paca build examples/catalog.paca --release --target x86_64-unknown-linux-musl -o target/catalog-linux
+python3 -B tools/check_linux.py target/debug/paca --web
+```
+
+같은 소스 캐시가 있다면 SDK 명령에 `--offline`을 추가한다. 대상별 패키지는 `target/paca-web-sdk-x86_64-unknown-linux-musl`에 만든다. Rust 매크로는 빌드 기기에서 실행하고 앱에 링크하는 라이브러리는 대상에 맞춰 컴파일한다. 다른 호스트에서 SDK를 다시 사용할 때는 호스트와 대상, Rust 버전이 모두 같은지 확인한다. `PACA_WEB_SDK`를 직접 지정했다면 해당 경로가 우선한다.
+
+[교차 빌드 검사](../../tools/check_linux.py)는 서로 다른 두 임시 경로에서 예제별로 릴리스 빌드를 실행한다. 바이트 일치 여부, ELF의 아키텍처, 동적 로더와 공유 라이브러리 요청 유무, 빌드 경로 노출 여부를 확인한다. 이 명령 자체는 생성한 Linux 앱을 실행하지 않는다.
+
 ## 검증
 
 ```sh

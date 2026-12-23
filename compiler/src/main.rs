@@ -18,7 +18,7 @@ Usage:
   paca schema openapi <file.paca> [-o <openapi.json>]
   paca schema proto <file.paca> [-o <schema.proto>]
   paca compat <previous.paca> <current.paca>
-  paca build <file.paca> [-o <executable>] [--release]
+  paca build <file.paca> [-o <executable>] [--release] [--target x86_64-unknown-linux-musl]
   paca run <file.paca> [--release]
   paca test <file.paca> [--release]
   paca --version
@@ -45,6 +45,7 @@ struct Options {
     previous: Option<PathBuf>,
     output: Option<PathBuf>,
     release: bool,
+    target: native::Target,
 }
 
 fn parse(
@@ -77,6 +78,7 @@ fn parse(
     };
     let (mut source, mut output, mut release) = (None, None, false);
     let mut previous = None;
+    let mut target = native::Target::Host;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--service") if matches!(action, Action::New { service: false }) => {
@@ -91,6 +93,12 @@ fn parse(
             },
             Some("--release") if matches!(action, Action::Build | Action::Run | Action::Test) => {
                 release = true
+            }
+            Some("--target") if action == Action::Build && target == native::Target::Host => {
+                if args.next().as_deref().and_then(|x| x.to_str()) != Some(native::LINUX_MUSL) {
+                    return Err(format!("--target requires {}", native::LINUX_MUSL));
+                }
+                target = native::Target::LinuxMusl;
             }
             Some("-o")
                 if matches!(action, Action::Build | Action::Schema(_)) && output.is_none() =>
@@ -120,6 +128,7 @@ fn parse(
         previous,
         output,
         release,
+        target,
     }))
 }
 
@@ -234,7 +243,7 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
         }
         Ok(Task::Build(source)) => {
             let output = options.output.unwrap_or_else(|| path.with_extension(""));
-            native::build(path, &source, &output, options.release)
+            native::build(path, &source, &output, options.release, options.target)
                 .map_err(|e| format!("{}: {e}", output.display()))?;
         }
         Ok(Task::Run(source)) => {

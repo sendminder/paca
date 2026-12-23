@@ -8,9 +8,4 @@ if [ -x "$root/.paca-dev/cargo/bin/rustup" ]; then
     export RUSTUP_HOME="$root/.paca-dev/rustup"
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
-case "$*" in
-    "") cargo fetch --locked --manifest-path sdk/web/Cargo.toml ;;
-    "--offline") ;;
-    *) echo "usage: tools/build-web-sdk [--offline]" >&2; exit 2 ;;
-esac
-exec python3 tools/package_web_sdk.py
+exec python3 tools/package_web_sdk.py "$@"
