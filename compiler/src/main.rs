@@ -16,6 +16,7 @@ Usage:
   paca fmt <file.paca> [--check]
   paca schema openapi <file.paca> [-o <openapi.json>]
   paca schema proto <file.paca> [-o <schema.proto>]
+  paca compat <previous.paca> <current.paca>
   paca build <file.paca> [-o <executable>] [--release]
   paca run <file.paca> [--release]
   paca test <file.paca> [--release]
@@ -30,6 +31,7 @@ enum Action {
     Fmt,
     FmtCheck,
     Schema(Schema),
+    Compat,
     Build,
     Run,
     Test,
@@ -38,6 +40,7 @@ enum Action {
 struct Options {
     action: Action,
     source: PathBuf,
+    previous: Option<PathBuf>,
     output: Option<PathBuf>,
     release: bool,
 }
@@ -63,12 +66,14 @@ fn parse(
             Some("openapi") => Action::Schema(Schema::OpenApi),
             _ => return Err(HELP.into()),
         },
+        Some("compat") => Action::Compat,
         Some("build") => Action::Build,
         Some("run") => Action::Run,
         Some("test") => Action::Test,
         _ => return Err(HELP.into()),
     };
     let (mut source, mut output, mut release) = (None, None, false);
+    let mut previous = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--check") if action == Action::Fmt => action = Action::FmtCheck,
@@ -90,6 +95,12 @@ fn parse(
                 }
                 output = Some(PathBuf::from(path))
             }
+            _ if action == Action::Compat
+                && previous.is_none()
+                && !arg.to_string_lossy().starts_with('-') =>
+            {
+                previous = Some(PathBuf::from(arg))
+            }
             _ if source.is_none() && !arg.to_string_lossy().starts_with('-') => {
                 source = Some(PathBuf::from(arg))
             }
@@ -100,6 +111,7 @@ fn parse(
     Ok(Some(Options {
         action,
         source,
+        previous,
         output,
         release,
     }))
@@ -113,10 +125,18 @@ enum Task {
     Run(paca::NativeCode),
 }
 
-fn prepare(action: Action, input: &[u8]) -> diagnostic::Result<Task> {
+fn prepare(
+    action: Action,
+    input: &[u8],
+    previous: Option<&paca::Program>,
+) -> diagnostic::Result<Task> {
     match action {
         Action::Syntax => {
             paca::parse(input)?;
+            Ok(Task::Nothing)
+        }
+        Action::Compat => {
+            check(input)?.compatible_with(previous.expect("compat takes two source paths"))?;
             Ok(Task::Nothing)
         }
         Action::Check => {
@@ -153,10 +173,30 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
     let Some(options) = parse(env::args_os().skip(1), json)? else {
         return Ok(ExitCode::SUCCESS);
     };
+    let previous = if let Some(path) = &options.previous {
+        let filename = path.to_string_lossy();
+        let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
+        match check(&input) {
+            Ok(program) if !program.contract().messages.is_empty() => Some(program),
+            result => {
+                let err = result.err().unwrap_or_else(|| {
+                    Diagnostic::new(
+                        "E0505",
+                        Span::default(),
+                        "비교 기준에 message 선언이 필요합니다.",
+                    )
+                });
+                eprintln!("{}", err.render(&filename, &input, *json));
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+    } else {
+        None
+    };
     let path = &options.source;
     let filename = path.to_string_lossy();
     let input = read_source(path).map_err(|err| format!("{filename}: {err}"))?;
-    match prepare(options.action, &input) {
+    match prepare(options.action, &input, previous.as_ref()) {
         Err(err) => {
             eprintln!("{}", err.render(&filename, &input, *json));
             return Ok(if err.code.starts_with("E09") {

@@ -464,3 +464,34 @@ fn service_build_needs_the_optional_sdk_but_check_and_schema_do_not() {
         }
     }
 }
+
+#[test]
+fn compat_compares_snapshots_without_sdk_or_rustc() {
+    let p = Project::new();
+    let old = include_str!("../../examples/catalog.paca");
+    let baseline = p.0.join("baseline.paca");
+    fs::write(&baseline, old).unwrap();
+    p.write(old);
+    let args = ["compat", "baseline.paca", "main.paca", "--format", "json"];
+    let run = || p.command().args(args).env("PATH", "").output().unwrap();
+    let out = run();
+    assert!(out.status.success() && out.stderr.is_empty() && out.stdout.is_empty());
+    p.write(old.replace("tag 2", "tag 3"));
+    let out = run();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("E0602") && err.contains(r#""path":"main.paca""#));
+    fs::write(&baseline, "func bad() {").unwrap();
+    let out = run();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains(r#""path":"baseline.paca""#));
+    assert_eq!(
+        p.command()
+            .args(["compat", "main.paca"])
+            .output()
+            .unwrap()
+            .status
+            .code(),
+        Some(2)
+    );
+}

@@ -8,7 +8,7 @@ use crate::{
     contract::{Field, Message, Method, Service, Transport},
     diagnostic::{Diagnostic, Result, Span},
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{collections::BTreeMap, fmt::Write};
 
 fn field_schema(field: &Field) -> Json {
     match field.ty {
@@ -115,6 +115,29 @@ fn responses(service: &Service, method: &Method) -> Json {
     Object(responses)
 }
 
+// Keep the operation identifier stable across source renames and reordering.
+// A doubled separator marks a path field. Literal segments escape punctuation
+// and the escape marker, so "/a-b", "/a/b" and "/a_b" remain distinct.
+fn operation_id(verb: &str, path: &str) -> String {
+    let mut id = verb.to_ascii_lowercase();
+    for part in path.split('/').skip(1) {
+        id.push('_');
+        if let Some(name) = part.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+            id.push('_');
+            id.push_str(name);
+        } else {
+            for b in part.bytes() {
+                if b.is_ascii_alphanumeric() && b != b'Z' {
+                    id.push(b as char);
+                } else {
+                    write!(id, "Z{b:02X}").unwrap();
+                }
+            }
+        }
+    }
+    id
+}
+
 fn operation(service: &Service, method: &Method, input: &Message, verb: &str, id: String) -> Json {
     let mut fields = Map::from([
         ("operationId".into(), Json::Text(id)),
@@ -158,9 +181,8 @@ impl Program {
             .collect::<BTreeMap<_, _>>();
         let mut routes = BTreeMap::<String, Map>::new();
         let mut schemas = Map::new();
-        let mut used = BTreeSet::new();
         for service in &self.contract.services {
-            for (index, method) in service.methods.iter().enumerate() {
+            for method in &service.methods {
                 let Transport::Http { verb, path } = &method.transport else {
                     continue;
                 };
@@ -169,10 +191,7 @@ impl Program {
                         .entry(name.clone())
                         .or_insert_with(|| definition(messages[name.as_str()]));
                 }
-                let mut id = format!("{}_{}", service.name, method.handler);
-                if !used.insert(id.clone()) {
-                    id.push_str(&format!("_{index}"));
-                }
+                let id = operation_id(verb, path);
                 let entry = operation(service, method, messages[method.input.as_str()], verb, id);
                 routes
                     .entry(path.clone())

@@ -1,5 +1,6 @@
 pub mod ast;
 mod check;
+mod compat;
 pub mod contract;
 pub mod diagnostic;
 mod format;
