@@ -14,32 +14,25 @@ pub enum Target {
 
 pub const LINUX_MUSL: &str = "x86_64-unknown-linux-musl";
 
-fn web_sdk(target: Target) -> io::Result<PathBuf> {
-    let location = if let Some(path) = env::var_os("PACA_WEB_SDK") {
-        PathBuf::from(path)
-    } else {
-        let exe = env::current_exe()?;
-        exe.parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| io::Error::other("Paca SDK 경로를 찾을 수 없습니다."))?
-            .join(match target {
-                Target::Host => "paca-web-sdk".to_owned(),
-                Target::LinuxMusl => format!("paca-web-sdk-{LINUX_MUSL}"),
-            })
-    };
-    if !location.join("libpaca_web.rlib").is_file() || !location.join("deps").is_dir() {
-        let option = match target {
-            Target::Host => String::new(),
-            Target::LinuxMusl => format!(" --target {LINUX_MUSL}"),
+impl Target {
+    /// Known Rust triples, without spawning rustc or guessing another ABI.
+    pub fn triple(self) -> Option<String> {
+        if self == Self::LinuxMusl {
+            return Some(LINUX_MUSL.into());
+        }
+        let arch = env::consts::ARCH;
+        if !matches!(arch, "aarch64" | "x86_64") {
+            return None;
+        }
+        let platform = match env::consts::OS {
+            "macos" => "apple-darwin",
+            "linux" if cfg!(target_env = "musl") => "unknown-linux-musl",
+            "linux" if cfg!(target_env = "gnu") => "unknown-linux-gnu",
+            "windows" if cfg!(target_env = "msvc") => "pc-windows-msvc",
+            _ => return None,
         };
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!(
-                "웹 SDK가 필요합니다. 저장소에서 ./tools/build-web-sdk{option} 명령을 먼저 실행하세요."
-            ),
-        ));
+        Some(format!("{arch}-{platform}"))
     }
-    location.canonicalize()
 }
 
 fn compile(
@@ -78,7 +71,7 @@ fn compile(
         });
     }
     if program.web {
-        let sdk = web_sdk(target)?;
+        let sdk = crate::sdk::resolve(target)?.for_build(target)?;
         let mut library = std::ffi::OsString::from("paca_web=");
         library.push(sdk.join("libpaca_web.rlib"));
         let mut deps = std::ffi::OsString::from("dependency=");

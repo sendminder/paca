@@ -1,10 +1,10 @@
-//! A write-only JSON tree. Object keys are sorted for reproducible schema diffs.
+//! A write-only JSON tree. Object keys are sorted for reproducible schema and inspection diffs.
 use crate::diagnostic::quote;
 use std::collections::BTreeMap;
 
-pub(super) type Map = BTreeMap<String, Json>;
+pub type Map = BTreeMap<String, Json>;
 
-pub(super) enum Json {
+pub enum Json {
     Object(Map),
     Array(Vec<Json>),
     Text(String),
@@ -12,11 +12,11 @@ pub(super) enum Json {
     Number(i64),
 }
 
-pub(super) fn text(value: &str) -> Json {
+pub fn text(value: &str) -> Json {
     Json::Text(value.into())
 }
 
-pub(super) fn obj<const N: usize>(fields: [(&str, Json); N]) -> Json {
+pub fn obj<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(
         fields
             .into_iter()

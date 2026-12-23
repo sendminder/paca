@@ -1,5 +1,7 @@
 mod files;
+mod inspect;
 mod native;
+mod sdk;
 use files::read_source;
 
 use paca::{
@@ -15,6 +17,7 @@ Usage:
   paca new <directory|file.paca> [--service]
   paca check <file.paca> [--syntax-only]
   paca fmt <file.paca> [--check]
+  paca inspect <file.paca> [--components] [--target x86_64-unknown-linux-musl]
   paca schema openapi <file.paca> [-o <openapi.json>]
   paca schema proto <file.paca> [-o <schema.proto>]
   paca compat <previous.paca> <current.paca>
@@ -23,7 +26,7 @@ Usage:
   paca test <file.paca> [--release]
   paca --version
 
-Use --format json to emit structured diagnostics on stderr.";
+Use --format json for structured diagnostics on stderr and inspection reports on stdout.";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
@@ -33,6 +36,7 @@ enum Action {
     Fmt,
     FmtCheck,
     Schema(Schema),
+    Inspect { components: bool },
     Compat,
     Build,
     Run,
@@ -65,6 +69,7 @@ fn parse(
         Some("new") => Action::New { service: false },
         Some("check") => Action::Check,
         Some("fmt") => Action::Fmt,
+        Some("inspect") => Action::Inspect { components: false },
         Some("schema") => match args.next().as_deref().and_then(|x| x.to_str()) {
             Some("proto") => Action::Schema(Schema::Proto),
             Some("openapi") => Action::Schema(Schema::OpenApi),
@@ -94,7 +99,13 @@ fn parse(
             Some("--release") if matches!(action, Action::Build | Action::Run | Action::Test) => {
                 release = true
             }
-            Some("--target") if action == Action::Build && target == native::Target::Host => {
+            Some("--components") if matches!(action, Action::Inspect { components: false }) => {
+                action = Action::Inspect { components: true }
+            }
+            Some("--target")
+                if matches!(action, Action::Build | Action::Inspect { .. })
+                    && target == native::Target::Host =>
+            {
                 if args.next().as_deref().and_then(|x| x.to_str()) != Some(native::LINUX_MUSL) {
                     return Err(format!("--target requires {}", native::LINUX_MUSL));
                 }
@@ -136,6 +147,7 @@ enum Task {
     Nothing,
     Format(String),
     Schema(String),
+    Inspect(Box<paca::Program>, bool),
     Build(paca::NativeCode),
     Run(paca::NativeCode),
 }
@@ -159,6 +171,7 @@ fn prepare(
             check(input)?;
             Ok(Task::Nothing)
         }
+        Action::Inspect { components } => Ok(Task::Inspect(Box::new(check(input)?), components)),
         Action::Schema(kind) => Ok(Task::Schema(check(input)?.schema(kind)?)),
         Action::Build => Ok(Task::Build(check(input)?.rust_source(Entry::Main)?)),
         Action::Run => Ok(Task::Run(check(input)?.rust_source(Entry::Main)?)),
@@ -230,6 +243,14 @@ fn execute(json: &mut bool) -> Result<ExitCode, String> {
         Ok(Task::Nothing) => {}
         Ok(Task::Format(formatted)) => files::replace_source(path, &input, &formatted)
             .map_err(|err| format!("{filename}: {err}"))?,
+        Ok(Task::Inspect(program, components)) => {
+            let report = inspect::render(&program, options.target, components, *json)
+                .map_err(|e| e.to_string())?;
+            std::io::stdout()
+                .lock()
+                .write_all(report.as_bytes())
+                .map_err(|e| e.to_string())?;
+        }
         Ok(Task::Schema(schema)) => {
             if let Some(output) = options.output {
                 files::publish(path, &output, schema.as_bytes())

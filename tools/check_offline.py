@@ -4,6 +4,7 @@ The web SDK is prepared once before the test. Only its packaged link inputs
 are available to the app build. A loopback HTTP smoke test follows the build.
 """
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
@@ -81,6 +82,42 @@ with socket.socket() as sock:
             rust_env = ["/usr/bin/env", f"DYLD_LIBRARY_PATH={rustc.parent.parent / 'lib'}"]
         run(*rust_env, cargo, "build", "--release", "--frozen")
         compiler = work / "target/release/paca"
+        def inspect(name):
+            data = subprocess.check_output(
+                [*blocked, compiler, "inspect", f"examples/{name}.paca", "--components", "--format", "json"],
+                env=dict(env, PATH="", RUSTC="unavailable"), cwd=work, timeout=10)
+            if os.fsencode(work) in data:
+                raise RuntimeError("Inspection includes the local path")
+            report = json.loads(data)
+            if report["appPackages"] or report["schema"] != 1 or report["permissions"]["enforced"]:
+                raise RuntimeError("Unexpected inspection scope")
+            return report["webSdk"]
+
+        if inspect("hello") != {"status": "not-required"}:
+            raise RuntimeError("Program should not need a web SDK")
+        web = inspect("catalog")
+        if args.web:
+            with (sdk / "COMPONENTS.csv").open(encoding="utf-8", newline="") as src:
+                expected = list(csv.DictReader(src))
+            recorded = web["components"]
+            if (web["status"] != "packaged" or len(expected) != web["lockedPackages"]
+                    or len(recorded) != len(expected)):
+                raise RuntimeError("SDK package count mismatch")
+            for row, item in zip(expected, recorded):
+                if any(row[k] != item[k] for k in ("name", "version", "license", "source")) or (
+                        row["sha256"], row["build_script"], row["proc_macro"]) != (
+                            item["sourceSha256"], str(item["buildScript"]), str(item["procMacro"])):
+                    raise RuntimeError(f"SDK inventory mismatch for {row['name']}")
+            files = list((sdk / "deps").iterdir())
+            for role, count, number in (
+                ("target-library", "targetLibraries", sum(p.suffix == ".rlib" for p in files)),
+                ("host-macro", "hostMacros", sum(p.suffix in (".so", ".dylib", ".dll") for p in files)),
+            ):
+                if sum(c["role"] == role for c in recorded) != number or web[count] != number:
+                    raise RuntimeError(f"SDK {role} count mismatch")
+        elif web != {"status": "missing"}:
+            raise RuntimeError("Missing web SDK should be visible to inspect")
+        print("Offline inspection OK")
         run(compiler, "check", "examples/hello.paca")
         run(compiler, "build", "examples/hello.paca", "--release", "-o", "hello")
         run(compiler, "test", "examples/checkout.paca")

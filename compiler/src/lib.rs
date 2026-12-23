@@ -6,6 +6,8 @@ pub mod contract;
 pub mod diagnostic;
 mod format;
 pub use format::format_source;
+#[doc(hidden)]
+pub mod json;
 mod lexer;
 mod parser;
 mod rust;
@@ -37,6 +39,10 @@ pub struct Program {
 impl Program {
     pub fn contract(&self) -> &contract::Contract {
         &self.contract
+    }
+
+    pub fn functions(&self) -> &[ast::Function] {
+        &self.module.functions
     }
 
     pub fn require_entry(&self) -> Result<()> {

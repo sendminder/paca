@@ -14,7 +14,7 @@ mod values;
 use declarations::Symbols;
 
 impl Type {
-    fn label(&self) -> String {
+    pub fn label(&self) -> String {
         match self {
             Self::Unit => "()".into(),
             Self::Bool => "bool".into(),

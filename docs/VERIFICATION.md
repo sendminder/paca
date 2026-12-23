@@ -195,3 +195,12 @@ python3 -B tools/check_arithmetic.py target/debug/paca
 - JSON에서 필드 누락·범위 초과·불리언 등 5건은 `400 InvalidRequest`였다. proto3에서 필드가 모두 생략된 요청의 결과는 0이었다. [Go 클라이언트](../tools/probe/main.go)는 음수의 가변 길이 표현과 값이 0인 응답의 빈 메시지까지 검사했다.
 - `python3 -B tools/check_schemas.py target/debug/paca --external`로 상품·에코·재고 모두 OpenAPI 검사와 `protoc`의 메시지 인코딩·디코딩을 통과했다. 두 파서가 1,573개 입력의 문법 판정에 동의했다.
 - Linux x86-64용 실행 파일 일곱 개를 각각 두 번 빌드했다. 결과가 예제별로 일치했고 모두 정적 PIE였다. 도구와 SDK가 없는 Linux 가상 머신에서 Go 클라이언트로 예제 서버 세 개를 차례로 시험했다. 재고 8건에 대해 양쪽 응답을 대조했고 서버마다 `SIGTERM` 후 종료 상태는 0이었다.
+
+## SDK 구성품과 대상 조회 · 2026-12-23
+
+`./paca inspect examples/stock.paca --format json --components`로 일반 프로그램의 앱 패키지, 웹 서비스의 SDK, 예상 수신 주소를 구분했다. [격리 시험](../tools/check_offline.py)은 조회할 때 `PATH`를 비우고 존재하지 않는 `RUSTC`를 지정했다. 소스에 포함된 문자열, 로컬 경로와 실제 포트 설정을 보고서에 출력하지 않는지도 검사했다.
+
+- macOS arm64에서 네트워크를 끄고 SDK가 있는 경우와 없는 경우를 각각 실행했다. SDK가 있을 때는 62개 구성품의 이름·버전·라이선스·출처·체크섬·빌드 특성이 CSV 기록과 일치했다. `deps`의 라이브러리 45개, 매크로 5개도 보고서와 일치했다. SDK가 없을 때는 서비스에 `missing`, 일반 프로그램에 `not-required`가 표시됐다.
+- macOS용 SDK로 Linux 빌드를 요청한 경우와 그 반대의 경우 모두 `incompatible`이 표시됐다. `build`는 종료 코드 2였고 기존 실행 파일을 유지했다. [명령행 시험](../compiler/tests/cli.rs)에서 미등록 파일, 잘못된 메타데이터와 선언하지 않은 수신 주소도 확인했다.
+- [패키징 시험](../tests/test_sdk.py)은 이름이 같고 버전이 다른 패키지를 구분한다. 버전이나 체크섬이 바뀐 목록과 중복·누락 항목을 거부했다. 이 비교는 설치된 파일의 서명 검증이나 취약점 감사를 포함하지 않는다.
+- macOS arm64와 네트워크를 끈 Linux x86-64 가상 머신에서 컴파일러 시험 65개가 각각 통과했다. Linux에서 SDK를 설치하지 않고 재고 처리 함수 4개 시험을 실행하고, 같은 서비스의 조회 결과가 `missing`임을 확인했다.

@@ -1,5 +1,4 @@
 //! Schema generation has no access to the filesystem or the Rust backend.
-mod json;
 mod openapi;
 use crate::{
     Program,

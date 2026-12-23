@@ -548,7 +548,7 @@ fn new_creates_checkable_tested_starters_without_clobbering_existing_paths() {
 }
 
 #[test]
-fn linux_target_is_explicit_and_only_valid_for_build() {
+fn linux_target_is_explicit_and_never_used_to_execute_local_programs() {
     let p = Project::new();
     p.write(include_str!("../../examples/hello.paca"));
     let linux = "x86_64-unknown-linux-musl";
@@ -743,4 +743,201 @@ func testRounding() -> bool {
         assert!(output.stdout.ends_with(b"8 passed, 0 failed\n"));
         assert!(output.stderr.is_empty());
     }
+}
+
+#[test]
+fn inspect_only_describes_checked_declarations_and_never_executes_the_backend() {
+    let p = Project::new();
+    let inspect = || {
+        p.command()
+            .args(["inspect", "--format", "json", "main.paca"])
+            .env("PACA_WEB_SDK", p.0.join("no-sdk"))
+            .env("PACA_HTTP_PORT", "12345")
+            .env("PATH", "")
+            .output()
+            .unwrap()
+    };
+    p.write("func main() { print(\"private literal\") }");
+    let output = inspect();
+    assert!(output.status.success() && output.stderr.is_empty());
+    let json = String::from_utf8(output.stdout).unwrap();
+    assert!(json.contains(r#""kind": "program""#));
+    assert!(json.contains(r#""appPackages": []"#));
+    assert!(json.contains(r#""status": "not-required""#));
+    assert!(json.contains(r#""listeners": []"#));
+    assert!(!json.contains("private literal") && !json.contains("no-sdk"));
+    p.write("func show(a: &string, n: &var i32) { print(a) }");
+    let output = inspect();
+    assert!(output.status.success());
+    let json = String::from_utf8(output.stdout).unwrap();
+    assert!(json.contains(r#""kind": "library""#));
+    assert!(json.contains("func show(a: &string, n: &var i32)"));
+
+    let source = include_str!("../../examples/stock.paca");
+    p.write(source);
+    let one = inspect();
+    assert!(one.status.success() && one.stderr.is_empty());
+    assert_eq!(one.stdout, inspect().stdout);
+    let json = String::from_utf8(one.stdout).unwrap();
+    for expected in [
+        r#""status": "missing""#,
+        r#""kind": "service""#,
+        r#""package": "stock.v1""#,
+        r#""enforced": false"#,
+        r#""defaultPort": 8080"#,
+        r#""defaultPort": 9090"#,
+        r#""path": "/v1/stock/preview""#,
+        r#""path": "/stock.v1.Inventory/PreviewStock""#,
+        "func nextStock(request: &StockRequest) -> i32 fails StockError",
+    ] {
+        assert!(json.contains(expected), "{expected}\n{json}");
+    }
+    assert!(!json.contains("12345") && !json.contains("no-sdk"));
+    assert!(!json.contains("lockedPackages"));
+    p.write("func main() { print(7) }");
+    let bad = inspect();
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(bad.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains(r#""code":"E0201""#));
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[test]
+fn inspection_reports_only_enabled_listeners_and_checks_options() {
+    let p = Project::new();
+    let source = include_str!("../../examples/echo.paca");
+    for (remove, present, absent) in [
+        (
+            "    grpc EchoPayload calls echo\n",
+            "PACA_HTTP_PORT",
+            "PACA_GRPC_PORT",
+        ),
+        (
+            "    http POST \"/v1/echo\" calls echo\n",
+            "PACA_GRPC_PORT",
+            "PACA_HTTP_PORT",
+        ),
+    ] {
+        p.write(source.replace(remove, ""));
+        let output = p
+            .command()
+            .env("PACA_WEB_SDK", "")
+            .args([
+                "inspect",
+                "main.paca",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let report = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            report.contains("x86_64-unknown-linux-musl")
+                && report.contains(present)
+                && !report.contains(absent)
+        );
+    }
+    for args in [
+        &["inspect", "main.paca", "--release"][..],
+        &["inspect", "main.paca", "-o", "report"],
+        &["inspect", "main.paca", "--target", "other"],
+        &["inspect", "main.paca", "--components", "--components"],
+        &["check", "main.paca", "--components"],
+    ] {
+        let out = p.command().args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty());
+    }
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[test]
+fn sdk_metadata_and_target_are_checked_before_running_rustc() {
+    let p = Project::new();
+    p.write(include_bytes!("../../examples/catalog.paca"));
+    let sdk = p.0.join("SDK with spaces");
+    let deps = sdk.join("deps");
+    fs::create_dir_all(&deps).unwrap();
+    fs::write(sdk.join("libpaca_web.rlib"), b"placeholder").unwrap();
+    fs::write(deps.join("libdemo.rlib"), b"placeholder").unwrap();
+    let status = |expected: &str| {
+        let output = p
+            .command()
+            .env("PACA_WEB_SDK", &sdk)
+            .env("PATH", "")
+            .args([
+                "inspect",
+                "main.paca",
+                "--format",
+                "json",
+                "--components",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let json = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            json.contains(&format!(r#""status": "{expected}""#)),
+            "{json}"
+        );
+        assert!(!json.contains("SDK with spaces"));
+        json
+    };
+    status("unrecorded");
+    let header = "paca-web-sdk-v1\t0.1.0-dev\tsome-host\twrong-target\t1.0\t1";
+    let line = format!(
+        "demo\t1.0\tMIT\tFalse\tFalse\t{}\tlibdemo.rlib",
+        "a".repeat(64)
+    );
+    let meta = sdk.join("SDK.tsv");
+    let valid = format!("{header}\n{line}\n");
+    fs::write(&meta, &valid).unwrap();
+    let json = status("incompatible");
+    assert!(
+        json.contains(r#""targetLibraries": 1"#) && json.contains(r#""role": "target-library""#)
+    );
+    let existing = p.0.join("app");
+    fs::write(&existing, b"old").unwrap();
+    let reject = |message| {
+        let output = p
+            .command()
+            .env("PACA_WEB_SDK", &sdk)
+            .env("RUSTC", "should-never-run")
+            .args([
+                "build",
+                "main.paca",
+                "-o",
+                "app",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{output:?}"
+        );
+        assert_eq!(fs::read(&existing).unwrap(), b"old");
+    };
+    reject("호스트 또는 대상");
+    for malformed in [
+        valid.replace("libdemo.rlib", "../libpaca_web.rlib"),
+        valid.replace("libdemo.rlib", "absent.rlib"),
+        valid.replace("False", "True"),
+        valid.replace("MIT", "\x1b[31m"),
+        valid.replace(&"a".repeat(64), "aaa"),
+        format!("{header}\n{line}\n{line}\n"),
+        "x".repeat(256 * 1024 + 1),
+    ] {
+        fs::write(&meta, malformed).unwrap();
+        status("invalid");
+    }
+    fs::write(&meta, valid).unwrap();
+    fs::write(deps.join("extra.rlib"), b"unlisted").unwrap();
+    status("invalid");
+    reject("구성품 목록");
 }

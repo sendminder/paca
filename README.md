@@ -42,6 +42,7 @@ cd paca
 | [상품 이름을 수정하고 재고 유지](examples/borrow.paca) | `./paca test examples/borrow.paca` |
 | [정수 계산과 범위 초과 처리](examples/arithmetic.paca) | `./paca test examples/arithmetic.paca` |
 | [재고 증감과 오류 응답](examples/stock.paca) | `./paca test examples/stock.paca` |
+| [앱과 SDK 구성품, 수신 주소 확인](sdk/web/README.md#구성품-조회) | `./paca inspect examples/stock.paca` |
 | [서비스 계약 검사](examples/catalog.paca) | `./paca check examples/catalog.paca` |
 | [POST 요청과 단건 gRPC](examples/echo.paca) | 웹 SDK 준비 후 `./paca run examples/echo.paca` |
 
@@ -215,6 +216,20 @@ curl -i http://127.0.0.1:8080/v1/stock/preview \
 | 2147483647 | 1 | `Overflow` | 422 | `OUT_OF_RANGE` |
 
 HTTP 본문에서 `current`나 `delta`가 빠지거나 `i32` 범위를 넘으면 처리 함수를 호출하기 전에 `400 InvalidRequest`를 반환합니다. gRPC의 proto3 스칼라 필드는 생략하면 기본값 0으로 처리합니다.
+
+## 빌드 전에 의존성과 수신 주소 확인
+
+`inspect`는 소스를 검사한 뒤 실행 대상, 패키지, 서비스 경로와 함수 선언을 보여줍니다. 앱을 실행하거나 포트를 열지 않습니다.
+
+```sh
+./paca inspect examples/stock.paca
+./paca inspect examples/stock.paca --components --format json
+./paca inspect examples/stock.paca --target x86_64-unknown-linux-musl
+```
+
+`appPackages`는 앱이 선택한 외부 패키지입니다. 현재는 빈 배열입니다. `webSdk`에는 [SDK 상태](sdk/web/README.md#구성품-조회)와 잠금 파일에 기록된 패키지 수, 대상용 라이브러리와 빌드 기기용 매크로 수가 따로 나옵니다. `--components`로 개별 버전과 라이선스를 볼 수 있습니다. SDK가 없어도 경로와 함수 선언을 조회할 수 있습니다.
+
+`permissions.listeners`는 서비스 선언에서 예상한 루프백 주소와 기본 포트를 보여줍니다. 실제 환경 변수의 값은 읽지 않습니다. 현재 `permissions.enforced`는 `false`이며, 운영체제 권한 통제와 실행 파일 검증은 별도로 필요합니다.
 
 ## 배포 전 계약 비교
 
