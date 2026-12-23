@@ -120,6 +120,49 @@ def overflow(address, call, probe):
         print(f"{label} recovered after {ACTIVE} in flight and {WAITING} queued", flush=True)
 
 
+def check_stalled_connections(address):
+    # Do not consume the echo until the gRPC connection with no first request
+    # has expired. Keep the TCP window small so the HTTP write can stall.
+    host, port = address["HTTP"].split(":")
+    assert host == "127.0.0.1"
+    data = PAYLOAD.replace(b'"ok"', b'"' + b'a' * (1024 * 1024 - len(PAYLOAD)) + b'"')
+    with socket.socket() as slow:
+        slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+        slow.settimeout(5)
+        slow.connect((host, int(port)))
+        slow.sendall(b"POST /v1/echo HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+                     b"Content-Type: application/json\r\nContent-Length: "
+                     + str(len(data)).encode() + b"\r\n\r\n" + data)
+        with http.client.HTTPResponse(slow) as response:
+            response.begin()
+            assert response.status == 200 and response.length == len(data)
+            assert request(address["HTTP"], "/livez")[0] == 200
+            with connect(address["gRPC"]) as idle:
+                idle.settimeout(5)
+                started = time.monotonic()
+                try:
+                    while idle.recv(4096):
+                        if time.monotonic() - started > 5:
+                            raise AssertionError("connection with no gRPC request stayed open")
+                except ConnectionResetError:
+                    pass
+                elapsed = time.monotonic() - started
+                assert 2.5 <= elapsed < 5, elapsed
+            print(f"No initial gRPC request, connection closed after {elapsed:.2f}s")
+            try:
+                complete = response.read()
+            except (http.client.IncompleteRead, ConnectionResetError):
+                print("Stalled HTTP transfer ended before the full payload was delivered")
+            else:
+                # A kernel with a large send buffer may absorb the entire
+                # payload immediately. In that case the application is unblocked.
+                assert complete == data
+                print("Full response buffered by the transport, write stall not reproduced")
+    status, _, echoed = request(address["HTTP"], "/v1/echo", method="POST", body=PAYLOAD,
+                                 headers={"Content-Type": "application/json"})
+    assert status == 200 and echoed == json.loads(PAYLOAD)
+
+
 def check_timeout(address):
     with ExitStack() as stack:
         sock = start(stack, address)
@@ -165,6 +208,7 @@ def main():
         subprocess.run([args.compiler.resolve(strict=True), "build", ROOT / "examples/echo.paca",
                         "--release", "-o", exe], check=True)
         with server(exe, with_pid=True) as (address, pid), ExitStack() as stack:
+            check_stalled_connections(address)
             # Run the standalone H2 probe before grpcio creates its background threads.
             if args.probe:
                 overflow(address, None, args.probe.resolve(strict=True))

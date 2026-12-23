@@ -1,6 +1,7 @@
 //! Loopback-only development runtime. No network access occurs before serve().
 #![forbid(unsafe_code)]
 
+mod connection;
 mod http;
 mod rpc;
 mod server;

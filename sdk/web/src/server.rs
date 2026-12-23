@@ -1,3 +1,4 @@
+use crate::connection::Connection;
 use crate::{HttpRoute, IncomingRequest, MAX_HEADERS, Reply, RpcRoute, http, rpc};
 use hyper::{
     server::conn::{http1, http2},
@@ -24,14 +25,20 @@ const GRACE: Duration = Duration::from_secs(10);
 struct Server {
     http: Vec<HttpRoute>,
     grpc: Vec<RpcRoute>,
-    admitted: Semaphore,
-    active: Semaphore,
+    admitted: Arc<Semaphore>,
+    active: Arc<Semaphore>,
     draining: watch::Sender<bool>,
 }
 
 impl Server {
-    async fn handle(&self, req: IncomingRequest, grpc: bool) -> Reply {
+    async fn handle(
+        &self,
+        req: IncomingRequest,
+        grpc: bool,
+        connection: &Arc<Connection>,
+    ) -> Reply {
         let started = Instant::now();
+        connection.received();
         let busy = || {
             if grpc {
                 Status::resource_exhausted("Busy").into_http()
@@ -84,21 +91,22 @@ impl Server {
         if Instant::now() >= deadline {
             return expired();
         }
-        let Ok(_admitted) = self.admitted.try_acquire() else {
+        let Ok(admission) = Arc::clone(&self.admitted).try_acquire_owned() else {
             return busy();
         };
         let work = async {
-            let Ok(_slot) = self.active.acquire().await else {
+            let Ok(active) = Arc::clone(&self.active).acquire_owned().await else {
                 return busy();
             };
             if Instant::now() >= deadline {
                 return expired();
             }
-            if grpc {
+            let reply = if grpc {
                 rpc::dispatch(req, &self.grpc).await
             } else {
                 http::dispatch(req, &self.http).await
-            }
+            };
+            connection.sending(reply, admission, active)
         };
         match timeout_at(deadline, work).await {
             Ok(reply) if Instant::now() < deadline => reply,
@@ -113,9 +121,12 @@ impl Server {
         }
         let _ = stream.set_nodelay(true);
         let io = TokioIo::new(stream);
+        let connection = Connection::new(TIMEOUT);
+        let limits = Arc::clone(&connection);
         let service = service_fn(move |request| {
             let server = Arc::clone(&self);
-            async move { Ok::<_, Infallible>(server.handle(request, grpc).await) }
+            let connection = Arc::clone(&connection);
+            async move { Ok::<_, Infallible>(server.handle(request, grpc, &connection).await) }
         });
         if grpc {
             let mut builder = http2::Builder::new(TokioExecutor::new());
@@ -130,6 +141,7 @@ impl Server {
             tokio::pin!(conn);
             tokio::select! {
                 _=&mut conn=>{},
+                _=limits.expired()=>{},
                 _=shutdown.changed()=>{ conn.as_mut().graceful_shutdown(); let _=conn.await; }
             }
         } else {
@@ -142,6 +154,7 @@ impl Server {
             tokio::pin!(conn);
             tokio::select! {
                 _=&mut conn=>{},
+                _=limits.expired()=>{},
                 _=shutdown.changed()=>{ conn.as_mut().graceful_shutdown(); let _=conn.await; }
             }
         }
@@ -195,8 +208,8 @@ async fn listen(http: Vec<HttpRoute>, grpc: Vec<RpcRoute>) -> io::Result<()> {
     let server = Arc::new(Server {
         http,
         grpc,
-        admitted: Semaphore::new(ACTIVE + WAITING),
-        active: Semaphore::new(ACTIVE),
+        admitted: Arc::new(Semaphore::new(ACTIVE + WAITING)),
+        active: Arc::new(Semaphore::new(ACTIVE)),
         draining: watch::channel(false).0,
     });
     let mut tasks = JoinSet::new();
